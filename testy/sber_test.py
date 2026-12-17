@@ -52,6 +52,9 @@ class Parovani(unittest.TestCase):
     def test_dve_stejnojmenne_bez_ceny_jsou_nejiste(self):
         z = zdroje.cti_profil(profil(CAST("", BEZCEN, ""), kod="VZ-8")) + zdroje.cti_profil(profil(CAST("", BEZCEN, ""), kod="VZ-9"))
         self.assertIsNone(parovani.najdi(K, z)); self.assertIsNotNone(parovani.najdi(K, z[:1]))
+    def test_tentyz_zaznam_dvakrat_neni_dve_zakazky(self):
+        z = zdroje.cti_profil(profil(CAST("", BEZCEN, ""), kod="VZ-8"))
+        self.assertEqual(len(parovani.vsechny(K, z + [dict(z[0])])), 1)
     def test_shoda_ceny_prebije_vic_nabidek(self):
         z = zdroje.cti_profil(profil(CAST("", BEZCEN + UC("Gama", "3", "12000000") + UC("Delta", "4", "13000000"), ""), kod="VZ-8")) + zdroje.cti_profil(profil(CAST("", UC("Alfa s.r.o.", "11111111", "10000000"), "10000000"), kod="VZ-9"))
         self.assertEqual(parovani.najdi(K, z)[0]["ids"], {"VZ-9"}); self.assertEqual(len(parovani.vsechny(K, z)), 1)

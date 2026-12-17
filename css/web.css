@@ -256,7 +256,7 @@ small .st{margin-right:7px}
 @media screen and (max-width:1320px){.akce{gap:6px}.akce .tl{padding-inline:10px}.akce kbd{margin-left:6px}}
 @media screen and (max-width:1180px){.top{gap:14px;padding:0 20px}.nav a{padding:3px 9px 0}.hledat{width:auto;flex:0 1 250px}.cisla{grid-template-columns:repeat(2,minmax(0,1fr))}.mriz,.mriz.tri{grid-template-columns:minmax(0,1fr)}.cpv{display:none}}
 @media screen and (max-width:920px){
- .top{height:auto;flex-wrap:wrap;padding:8px 14px 0;gap:8px 12px}.nav{order:5;width:100%;overflow-x:auto}.nav a{padding:3px 10px 0;min-height:44px;white-space:nowrap}
+ .top{height:auto;flex-wrap:wrap;padding:8px 14px 0;gap:8px 12px}.nav{order:5;width:100%;overflow-x:auto;justify-content:space-between}.nav a{padding:3px 4px 0;min-height:44px;white-space:normal;text-align:center;line-height:1.1}
  .hledat{width:auto;flex:1}.hledat label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  .nav,.stavy{scrollbar-width:none}.znacka,.z{min-height:48px}.dal a{display:inline-block;padding:13px 0}
  input,select,.tl{min-height:44px}.tl{padding-block:10px}#tema{order:4}
@@ -268,10 +268,10 @@ small .st{margin-right:7px}
  .filtry{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 14px 12px}.pole:first-child,.pocet{grid-column:1/-1}.pole input,.pole select,.filtry .tl{width:100%}.pocet{margin:0;padding:0}.firma{padding:12px 14px}
  main{overflow-y:auto}.str:not(#s-prehled){flex:none}.plocha,#s-zakazky .plocha,.box:not(.boxd){display:block;overflow:visible}.sez{overflow:visible}.hlv{position:sticky;top:0;z-index:2}
  .dalsi{grid-column:1/-1}.dalsi summary{text-align:center}.dalsi>div{position:static;width:auto;margin-top:8px}.stavy [data-zt=ai]{margin-left:0}.hodn summary{padding:12px 0}
- .r,.r.ru{grid-template-columns:82px minmax(0,1fr) 78px;gap:10px}.r>:nth-child(n+4){display:none}
+ .r,.r.ru,.r.rc,.r.rp{grid-template-columns:82px minmax(0,1fr) 78px;gap:10px}.r.rp{grid-template-columns:64px minmax(0,1fr) 96px}.r>:nth-child(n+4){display:none}
  .razeni{padding:0 12px}.razeni .hlv{overflow-x:auto;scrollbar-width:none;background:none}.razeni>span{display:none}
  .sez{padding:0 10px 14px}.zr{grid-template-columns:minmax(0,1fr) 100px;gap:8px 12px;padding:11px 12px}.zr .hlava{grid-column:1/-1}.zr .hodnota{text-align:left}.zr .hodnota br{display:none}.zr .rakce{grid-column:1/-1;gap:8px;margin:-2px 0 -4px -10px}.ik{width:48px;height:44px}
- .sama .r{grid-template-columns:56px minmax(0,1fr) 84px}.sama .r>:nth-child(3),.sama .r>:nth-child(4){display:none}.sama .r>:nth-child(5){display:block}
+ .sama .r,.sama .r.rf{grid-template-columns:56px minmax(0,1fr) 84px}.sama .r.rf>:nth-child(4){display:block}.sama .r>:nth-child(3),.sama .r>:nth-child(4){display:none}.sama .r>:nth-child(5){display:block}
  .hlv{padding:0 22px;background:var(--soft)}.hlv button{min-height:44px}.z{padding:10px 12px}
  .boxd{position:fixed;inset:0;z-index:15;border:0;display:none;background:var(--bg)}
  .vdet .boxd{display:flex}.zpet{display:inline-block;margin-bottom:16px}.tl kbd{display:none}

@@ -34,7 +34,7 @@
     const stitky = [t.kind && st(t.kind === "VZ" ? "plny" : "modry", t.kind === "VZ" ? "VZ" : "malý rozsah"), misto ? st(t.km != null ? "plny" : "", misto) : st("", "poloha neurčena"),
       t.proh && dnu(t.proh, dnes) >= 0 && st("pozor", "prohlídka " + dat(t.proh)), ...t.cpv.slice(0, 2).map((c) => st("cpv", "CPV " + esc(c)))].filter(Boolean).join("");
     return `<div class="z zr${sel ? " sel" : ""}"><div class="hlava"><h2><a href="${esc(adresa("zakazky", t.id))}"${sel ? ' aria-current="true"' : ""}>${esc(t.title)}</a>${t.published >= DT.posunDny(dnes, -2) ? '<span class="nove">nové</span>' : ""}${zmena ? '<span class="nove zm">změna</span>' : ""}</h2><p>${esc(t.authority)}</p><div class="stitky">${stitky}</div></div>
-      <span class="hodnota num">${t.value ? `<b>${DT.cs(t.value, 0)}</b><small>Kč bez DPH</small>` : "<small>hodnota<br>neuvedena</small>"}</span>${DT.ramecek(t, dnes)}<span class="rakce">${tlacitka(t, stavy.get(t.id).stav)}</span></div>`;
+      <span class="hodnota num">${t.value ? `<b>${DT.cs(t.value, 0)}</b><small>Kč bez DPH</small>` : "<small>hodnota <br>neuvedena</small>"}</span>${DT.ramecek(t, dnes)}<span class="rakce">${tlacitka(t, stavy.get(t.id).stav)}</span></div>`;
   }
 
   function detail(t) {

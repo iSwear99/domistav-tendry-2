@@ -50,7 +50,7 @@
       const b = spojNabidky((x.bidders ?? []).map(ucastnik), o.ceny ?? []);
       return {
         id: x.id, title: x.title || "Název neuveden", authority: x.authority || "Zadavatel neuveden", aico: x.authority_ico || "", win: prvni(x.winner), wico: prvni(x.winner_ico), wicos: String(x.winner_ico ?? "").split(/[;,\s]+/).filter(Boolean),
-        value: cislo(x.value), published: x.published || "", deadline: x.deadline || null, url, jenProfil: DT.jenProfil(url), reg, low: !o.reg && Boolean(reg) && l?.confidence === "low",
+        value: cislo(x.value), published: x.published || "", deadline: x.deadline || null, url, jenProfil: DT.jenProfil(url), reg, low: o.reg ? Boolean(o.low) : Boolean(reg) && l?.confidence === "low",
         slouceno: x.slouceno ?? [], b, ceny: b.filter((q) => q.c != null).length, cz: o.ceny ? o.cz || "" : "", cu: o.ceny ? DT.url(o.cu) : "",
         pr: [...p.values()].filter((q) => q.u).sort((a, c) => c.r - a.r),
       };

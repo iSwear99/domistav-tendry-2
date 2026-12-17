@@ -85,6 +85,20 @@ class Sber(unittest.TestCase):
         self.assertEqual((o["reg"], o["pr"][0]["n"], o["dod"]), ("https://smlouvy.gov.cz/smlouva/59", "SOD.pdf", [["2026-12-01", "https://smlouvy.gov.cz/smlouva/69", 5e5]]))
         self.assertEqual(volano, ["2026_10", "2026_11", "2026_12"]); volano.clear(); spust.sber(data(), json.loads(json.dumps(st)), s, "2026-12-18", minut=5, vypisy=v, stahni=stahni); self.assertEqual(volano, [])
         spust.sber(data(), {}, s, "2026-12-24", minut=5, vypisy=v, stahni=stahni); self.assertEqual(volano, ["2026_11", "2026_12"])
+    def test_smlouva_dohledana_jen_podle_firmy_a_data_nese_varovani(self):
+        d = data(); d["smlouvy"]["links"]["profil:x:VZ-1"] = {"url": "https://smlouvy.gov.cz/smlouva/7", "confidence": "low"}
+        b = spust.Beh(d, {"zakazky": {"profil:x:VZ-1": {"ceny": [{"c": 1}]}}}, FalesnaSit({}), "2026-12-17", 1, None)
+        o = b.pro_web()["zakazky"]["profil:x:VZ-1"]; self.assertEqual((o["reg"], o.get("low")), ("https://smlouvy.gov.cz/smlouva/7", 1))
+        d["smlouvy"]["links"]["profil:x:VZ-1"]["confidence"] = "high"; self.assertNotIn("low", spust.Beh(d, b.s, FalesnaSit({}), "2026-12-17", 1, None).pro_web()["zakazky"]["profil:x:VZ-1"])
+    def test_mesic_registru_se_precte_znovu_jen_pro_nove_hledane(self):
+        d = data(); z = d["competition"][0]; d["competition"].append({**z, "id": "stara", "awarded": "2026-06-15", "authority_ico": "00999999"})
+        volano, v, s = [], {}, FalesnaSit({})
+        def stahni(m, dv, firmy): volano.append(m); return []
+        st, _ = spust.sber(d, {}, s, "2026-12-17", minut=5, vypisy=v, stahni=stahni); volano.clear()
+        d["competition"].append({**z, "id": "nova", "awarded": "2026-07-01", "authority_ico": "00888888"})
+        spust.sber(d, json.loads(json.dumps(st)), s, "2026-12-18", minut=5, vypisy=v, stahni=stahni)
+        self.assertEqual(volano, ["2026_06", "2026_07", "2026_08", "2026_09", "2026_10", "2026_11"])
+        volano.clear(); v["2026_06"].pop("ver"); spust.sber(d, json.loads(json.dumps(st)), s, "2026-12-18", minut=5, vypisy=v, stahni=stahni); self.assertEqual(volano, ["2026_06"])
     def test_rozpocty_souperu_z_jinych_zakazek(self):
         d = data(); d["competition"] = []; d["ucasti"]["ucasti"]["n"] = {"id": "n", "title": "Škola", "authority": "Obec", "authority_ico": "00222222", "vysledek": "prohra", "winner": "Alfa s.r.o.", "winner_ico": "11111111", "awarded": "2026-12-01", "bidders": [{"nazev": "Alfa s.r.o.", "ico": "11111111"}, {"nazev": "Beta", "ico": "22222222"}]}
         z = lambda i, w, c: dict(id=i, u=f"https://smlouvy.gov.cz/smlouva/{i}", kdy="2026-12-02", a="00333333", w=w, an="Město Y", wn="Alfa", p="Zateplení domu", d="2026-12-01", c=c, cd=None, nav="", pr=[["Rozpočet.pdf", f"https://smlouvy.gov.cz/smlouva/soubor/{i}/R.pdf"]])
@@ -102,6 +116,10 @@ class Sber(unittest.TestCase):
         st = {"zakazky": {"profil:x:VZ-1": {"pr": [{"n": "R.pdf", "u": "https://a/r.pdf"}]}}, "soubory": {"https://a/r.pdf": {"r": 2, "p": 1, "s": [3, 4]}}}
         r = spust.rozpocty(d, st, {}, {"https://a/r.pdf": [["1", "x", "m", 1, 5.5]]})["r"]
         self.assertEqual([(x["k"], x["nase"], x["s"]) for x in r], [("profil:x:VZ-1", 1, [3, 4])])
+    def test_rozpocet_sdruzeni_je_oznaceny(self):
+        d = data(winner_ico="11111111;22222222")
+        st = {"zakazky": {"profil:x:VZ-1": {"pr": [{"n": "R.pdf", "u": "https://a/r.pdf"}]}}, "soubory": {"https://a/r.pdf": {"r": 2, "p": 1}}}
+        self.assertEqual(spust.rozpocty(d, st, {}, {"https://a/r.pdf": [["1", "x", "m", 1, 5.5]]})["r"][0].get("sdr"), 2)
     def test_mala_kopie_dat(self):
         z = lambda i, **k: {"id": i, "expired": True, "published": "2026-01-01", "title": "x", "state": "zbytecne", **k}
         k = spust.mala_kopie({"tenders": [z("stara"), z("nedavna", published="2026-11-01"), z("ziva", expired=False), z("lhuta", deadline="2026-12-01")], "meta": {}}, "2026-12-17")
@@ -115,6 +133,11 @@ class Sber(unittest.TestCase):
         b = spust.Beh(data(), {"soubory": {"u1": {"r": 0}, "u2": {"r": 0}, "u3": {"r": 2, "s": [3, 9], "p": 40}}}, FalesnaSit({}), "2026-12-17", 1, None)
         p = b.prilohy({"pr": [{"n": "Rozpočet.pdf", "u": "u1"}, {"n": "Smlouva.pdf", "u": "u2"}, {"n": "SOD.pdf", "u": "u3"}]})
         self.assertEqual([x["r"] for x in p], [1, 0, 2])
+    def test_odkaz_po_polozkach_jen_kdyz_jsou_polozky_vytezene(self):
+        st = {"soubory": {"u3": {"r": 2, "s": [3, 9], "p": 40}, "u4": {"r": 2, "p": 30}}}
+        b = spust.Beh(data(), st, FalesnaSit({}), "2026-12-17", 1, None, polozky={"u4": [["1", "x", "m", 1, 2]]})
+        p = b.prilohy({"pr": [{"n": "SOD.pdf", "u": "u3"}, {"n": "Rozpočet.pdf", "u": "u4"}]})
+        self.assertEqual([x.get("pol") for x in p], [None, 1])
     def test_zapis_je_citelny_pro_web_a_atomicky(self):
         with tempfile.TemporaryDirectory() as t:
             spust.zapis_js(Path(t) / "a.js", "DOPLNKY", {"x": "</script> "})

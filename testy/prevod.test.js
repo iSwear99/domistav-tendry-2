@@ -21,6 +21,11 @@ test("doplněné údaje zakázky", () => {
   eq([t1.value, t1.hs, t1.km, t1.misto, t1.proh], [12e6, true, 43, "Trutnov", "2026-12-19"]);
   eq([t1.deadline, t1.lhp], ["2026-12-23T10:00", "2026-12-21T10:00:00"]); eq([t4.km, t4.misto], [187, "Dobřany"]);
 });
+test("smlouva jen podle firmy a data je označená i z doplňků", () => {
+  const v = vzorek(), id = v.competition[0].id;
+  eq(DT.preved(v, { zakazky: { [id]: { reg: "https://smlouvy.gov.cz/smlouva/3", low: 1 } } }).K[0].low, true);
+  eq(DT.preved(v, { zakazky: { [id]: { reg: "https://smlouvy.gov.cz/smlouva/3" } } }).K[0].low, false);
+});
 test("doplněné ceny nic nepřepíší a nezdvojí účastníky", () => {
   const [k1, k2, k3] = DT.preved(vzorek(), doplnky()).K;
   eq(k1.b.map((b) => [b.i, b.c, b.v]), [["11111111", 1e7, false], ["33333333", 1.2e7, false], ["44444444", 1.3e7, true]]);

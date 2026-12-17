@@ -83,7 +83,7 @@
   DT.prilohy = (x) => {
     const r = x.pr.filter((p) => p.r), popis = (p) => p.r === 2 ? `<b class="roz">položkový rozpočet</b>${p.s ? `, ${p.s[0] === p.s[1] ? "strana " + p.s[0] : `strany ${p.s[0]} až ${p.s[1]}`}` : ""}${p.p ? `, asi ${p.p} položek` : ""}` : p.r ? "<b>podle názvu rozpočet nebo výkaz</b>" : "";
     if (!x.pr.length) return x.reg ? '<h3>Rozpočet vítěze</h3><p class="muted">Přílohy smlouvy zatím nemáme načtené. Smlouvu otevřete v registru.</p>' : "";
-    const po = (p) => p.r === 2 && p.p ? `, <a href="${esc(DT.adresa("ceny", DT.klicRozpoctu(p.u)))}">po položkách</a>` : "";
+    const po = (p) => p.pol ? `, <a href="${esc(DT.adresa("ceny", DT.klicRozpoctu(p.u)))}">po položkách</a>` : "";
     return `<h3>Smlouva a přílohy (${x.pr.length})</h3><ul>${x.pr.map((p) => `<li><a href="${esc(stranou(p))}" target="_blank" rel="noopener noreferrer">${esc(p.n)}${NK}</a>${p.r ? ", " + popis(p) : ""}${p.d ? " (dodatek)" : ""}${po(p)}</li>`).join("")}</ul>${r.length ? "" : '<p class="pozn">Rozpočet jsme v přílohách nenašli. Zadavatel ho nepřiložil, skryl jako obchodní tajemství, nebo jde o naskenovaný dokument.</p>'}`;
   };
   DT.cenyFirmy = (ico) => /^\d{8}$/.test(ico) && ico !== MY ? `<a class="tl" href="${esc(DT.adresa("ceny", "", { firma: ico }))}">Ceny vítěze z jeho rozpočtů</a>` : "";

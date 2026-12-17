@@ -3,7 +3,7 @@
 ((DT) => {
   const { esc, dat, cs, kc, mil, pct, adresa, fakt, $ } = DT;
   const NAJEDNOU = 150, pole = ["cq", "cfi", "cna"];
-  let C = null, nacita = false, chyba = false, pohled = "rozpocty", vybrana = null, limit = NAJEDNOU, cele = false;
+  let C = null, firmaAdr = "", nacita = false, chyba = false, pohled = "rozpocty", vybrana = null, limit = NAJEDNOU, cele = false;
 
   function nacti() {
     if (C || nacita) return;
@@ -16,12 +16,12 @@
     document.head.append(s);
   }
   const filtr = () => ({ q: $("cq").value.trim(), firma: $("cfi").value, nase: $("cna").value === "1" });
-  const klicPolozky = (g) => "p" + DT.klicRozpoctu(g.kod + "|" + g.popis + "|" + g.mj);
+  const klicPolozky = (g) => "p-" + DT.klicRozpoctu(g.kod + "|" + g.popis + "|" + g.mj);
   const jc = (c) => cs(c, c < 100 ? 2 : 0) + " Kč";
 
   const radekRozpoctu = (x) => DT.radek("rc", adresa("ceny", x.id), x.id === vybrana, [
     `<span>${dat(x.d) || DT.nic("neznámo")}</span>`,
-    `<span style="min-width:0"><b class="o">${esc(x.t)}</b><small class="o">${x.nase ? '<span class="st">naše řízení</span>' : ""}${x.dod ? '<span class="st">dodatek</span>' : ""}${esc(x.firma)}, ${esc(x.a)}</small></span>`,
+    `<span style="min-width:0"><b class="o">${esc(x.t)}</b><small class="o">${x.nase ? '<span class="st">naše řízení</span>' : ""}${x.dod ? '<span class="st">dodatek</span>' : ""}${x.sdr ? '<span class="st">sdružení</span>' : ""}${esc(x.firma)}, ${esc(x.a)}</small></span>`,
     `<span class="p num">${x.c ? mil(x.c) : DT.nic("neuvedena")}</span>`, `<span class="p num">${x.pol.length}</span>`,
   ]);
   const radekPolozky = (g) => DT.radek("rp", adresa("ceny", klicPolozky(g)), klicPolozky(g) === vybrana, [
@@ -36,7 +36,7 @@
   function detailRozpoctu(x) {
     const strana = x.s && /\.pdf/i.test(x.u) ? `#page=${x.s[0]}` : "", ukaz = cele ? x.pol : x.pol.slice(0, 60);
     return `${DT.zpet}<h2>${esc(x.t)}</h2><p class="kdo">${esc(x.a)}</p>
-      <div class="fakta">${fakt("Firma", esc(x.firma), x.nase ? "vítěz řízení, kterého jsme se účastnili" : "")}${fakt("Cena smlouvy bez DPH", x.c && kc(x.c), x.dod ? "dodatek ke smlouvě" : "")}${fakt("Uzavřeno", dat(x.d))}</div>
+      <div class="fakta">${fakt("Firma", esc(x.firma), [x.nase ? "vítěz řízení, kterého jsme se účastnili" : "", x.sdr ? `ve sdružení ${x.sdr} firem, ceny jsou společné` : ""].filter(Boolean).join(", "))}${fakt("Cena smlouvy bez DPH", x.c && kc(x.c), x.dod ? "dodatek ke smlouvě" : "")}${fakt("Uzavřeno", dat(x.d))}</div>
       <div class="odk">${DT.ven(x.u + strana, "Otevřít rozpočet", true)}<button class="tl" data-csv="${esc(x.id)}">Stáhnout tabulku pro Excel</button>${x.k ? `<a class="tl" href="${esc(adresa(x.nase ? "ucasti" : "konkurence", x.k))}">Zakázka</a>` : ""}<a class="tl" href="${esc(adresa("ceny", "", { firma: x.w }))}">Všechny rozpočty firmy</a></div>
       <p class="pozn">Položky jsou automaticky vyčtené z dokumentu, započítané jen řádky, kde množství krát cena dává uvedený součet${x.s ? `, strany ${x.s[0]} až ${x.s[1]}` : ""}. Součet ${kc(x.celkem)}${x.c ? `, to je ${cs(x.celkem / x.c * 100, 0)} % ceny smlouvy` : ""}.</p>
       <h3>Položky podle objemu (${x.pol.length})</h3><table class="tab"><thead><tr><th>Položka</th><th class="p">Množství</th><th class="p">Jedn. cena</th><th class="p">Celkem</th></tr></thead><tbody>
@@ -53,9 +53,11 @@
       <p class="pozn">Ceny jsou z různých let a ceníkových úrovní. Porovnávejte hlavně stejné období.</p>`;
   }
 
+  // firma z adresy (odkaz z Konkurence) platí i tehdy, když od ní rozpočet nemáme: seznam je pak prázdný s vysvětlením
   function nabidniFirmy(F) {
-    const v = $("cfi").value;
-    $("cfi").innerHTML = '<option value="">Všechny</option>' + F.map((f) => `<option value="${esc(f.ico)}"${f.ico === v ? " selected" : ""}>${esc(f.n)} (${f.rozpoctu})</option>`).join("");
+    const v = firmaAdr || $("cfi").value, chybi = v && !F.some((f) => f.ico === v) ? `<option value="${esc(v)}">IČO ${esc(v)} (0)</option>` : "";
+    $("cfi").innerHTML = '<option value="">Všechny</option>' + chybi + F.map((f) => `<option value="${esc(f.ico)}">${esc(f.n)} (${f.rozpoctu})</option>`).join("");
+    $("cfi").value = v; firmaAdr = "";
   }
 
   function kresli() {
@@ -72,12 +74,12 @@
     $("cpl").classList.toggle("sama", firmy);
     DT.$$("[data-hl=ceny]")[0].className = "r hlv " + { rozpocty: "rc", polozky: "rp", firmy: "rf" }[pohled];
     DT.$$("[data-hl=ceny]")[0].innerHTML = { rozpocty: ["Uzavřeno", "Stavba a firma", "Cena", "Položek"], polozky: ["Kód", "Popis", "Jednotková cena", "Výskyt"], firmy: ["Rozpočtů", "Firma", "Položek", "Proti nám"] }[pohled].map((n) => `<span>${n}</span>`).join("");
-    if (!firmy && !s.some((x) => (x.id ?? klicPolozky(x)) === vybrana) && !(vybrana && (C.podle.has(vybrana) || C.g.some((g) => klicPolozky(g) === vybrana)))) vybrana = s[0] ? s[0].id ?? klicPolozky(s[0]) : null;
+    if (!firmy && !vybrana) vybrana = s[0] ? s[0].id ?? klicPolozky(s[0]) : null;
     const prazdno = !C.r.length ? "Oceněné rozpočty zatím nemáme. Přibývají s každým sběrem dat." : f.firma && !R.length ? "Od této firmy jsme v registru smluv oceněný rozpočet nenašli. Zadavatelé rozpočty často nezveřejňují." : "Filtrům nic neodpovídá.";
     $("cse").innerHTML = s.slice(0, limit).map(firmy ? radekFirmy : pohled === "polozky" ? radekPolozky : radekRozpoctu).join("")
       + (s.length > limit ? `<p class="prazdno"><button class="tl" data-vic>Zobrazit dalších ${Math.min(NAJEDNOU, s.length - limit)}</button></p>` : "") || `<p class="prazdno">${prazdno}</p>`;
     const r = C.podle.get(vybrana), g = r ? null : C.g.find((x) => klicPolozky(x) === vybrana);
-    $("cde").innerHTML = r ? detailRozpoctu(r) : g ? detailPolozky(g) : '<p class="prazdno">Vyberte rozpočet nebo položku ze seznamu.</p>';
+    $("cde").innerHTML = r ? detailRozpoctu(r) : g ? detailPolozky(g) : vybrana ? `${DT.zpet}<p class="prazdno">Tento rozpočet nebo položka v datech není. Položky se možná nepodařilo vyčíst, nebo je přinese až další sběr dat.</p>` : '<p class="prazdno">Vyberte rozpočet nebo položku ze seznamu.</p>';
   }
 
   function stahni(id) {
@@ -90,8 +92,8 @@
     nazev: "Ceny konkurence", kresli, filtry: pole, zmenaFiltru: () => { limit = NAJEDNOU; },
     otevri(id, q) {
       nacti(); cele = false;
-      if (id) { vybrana = id; if (id.startsWith("p")) pohled = "polozky"; else if (pohled === "firmy") pohled = "rozpocty"; }
-      else if (Object.keys(q).length) { if (C) nabidniFirmy(DT.firmyCen(C)); $("cfi").value = q.firma ?? ""; $("cna").value = q.nase ?? ""; $("cq").value = q.q ?? ""; pohled = q.pohled ?? "rozpocty"; vybrana = null; limit = NAJEDNOU; if (!C) this.cekaFirma = q.firma; }
+      if (id) { vybrana = id; if (id.startsWith("p-")) pohled = "polozky"; else if (pohled === "firmy") pohled = "rozpocty"; }
+      else if (Object.keys(q).length) { $("cfi").value = ""; $("cna").value = q.nase ?? ""; $("cq").value = q.q ?? ""; pohled = ["polozky", "firmy"].includes(q.pohled) ? q.pohled : "rozpocty"; firmaAdr = /^\d{8}$/.test(q.firma ?? "") ? q.firma : ""; vybrana = null; limit = NAJEDNOU; }
     },
     klik(d) {
       if (d.cpo) { pohled = d.cpo; vybrana = null; limit = NAJEDNOU; DT.nastavAdresu("ceny"); }
@@ -103,7 +105,4 @@
       kresli();
     },
   };
-  // firma z adresy čeká, než se načte seznam firem
-  const puvodni = DT.stranky.ceny.kresli;
-  DT.stranky.ceny.kresli = () => { const f = DT.stranky.ceny.cekaFirma; puvodni(); if (C && f) { DT.stranky.ceny.cekaFirma = null; $("cfi").value = f; puvodni(); } };
 })(globalThis.DT ??= {});

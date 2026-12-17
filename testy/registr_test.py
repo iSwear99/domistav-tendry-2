@@ -3,9 +3,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "sber"))
 import registr
 
-def zaznam(i, ico="00268810", firma="25937499", predmet="Rekonstrukce gastroprovozu", datum="2026-11-19", cena="23598077.74", nav="", platny="1"):
+def zaznam(i, ico="00268810", firma="25937499", predmet="Rekonstrukce gastroprovozu", datum="2026-11-19", cena="23598077.74", nav="", platny="1", dalsi=""):
     return (f"<zaznam><identifikator><idSmlouvy>{i}</idSmlouvy><idVerze>{i}9</idVerze></identifikator><odkaz>https://smlouvy.gov.cz/smlouva/{i}9</odkaz><casZverejneni>2026-11-20T10:00:00+01:00</casZverejneni>"
-            f"<smlouva><subjekt><nazev>Město</nazev><ico>{ico}</ico></subjekt><smluvniStrana><nazev>Firma</nazev><ico>{firma}</ico></smluvniStrana><predmet>{predmet}</predmet><datumUzavreni>{datum}</datumUzavreni><schvalil>Jan Novák</schvalil>"
+            f"<smlouva><subjekt><nazev>Město</nazev><ico>{ico}</ico></subjekt><smluvniStrana><nazev>Firma</nazev><ico>{firma}</ico></smluvniStrana>{dalsi}<predmet>{predmet}</predmet><datumUzavreni>{datum}</datumUzavreni><schvalil>Jan Novák</schvalil>"
             f"<hodnotaBezDph>{cena}</hodnotaBezDph>{'<navazanyZaznam>' + nav + '</navazanyZaznam>' if nav else ''}</smlouva><prilohy><priloha><nazevSouboru>Rozpocet.xlsx</nazevSouboru><odkaz>https://smlouvy.gov.cz/smlouva/soubor/{i}/Rozpocet.xlsx</odkaz></priloha></prilohy><platnyZaznam>{platny}</platnyZaznam></zaznam>")
 def vypis(*z): return io.BytesIO(('<?xml version="1.0"?><dump xmlns="http://portal.gov.cz/rejstriky/ISRS/1.2/">' + "".join(z) + "</dump>").encode())
 K = dict(title="Rekonstrukce gastroprovozu v budově Magistrátu", authority_ico="00268810", winner_ico="25937499", awarded="2026-11-19", price_contracted=23598077.74)
@@ -21,6 +21,10 @@ class Registr(unittest.TestCase):
     def test_firma_s_kymkoli(self):
         r = list(registr.zaznamy(vypis(zaznam(1, ico="55555555"), zaznam(2, firma="3")), set(), {"25937499"}))
         self.assertEqual([(x["id"], x["a"], x["w"], x["an"], x["wn"]) for x in r], [("1", "55555555", "25937499", "Město", "Firma")])
+    def test_nakup_souperu_ani_spolecnik_nejsou_zadavatel(self):
+        dalsi = "<smluvniStrana><nazev>Společník</nazev><ico>44444444</ico></smluvniStrana>"
+        r = list(registr.zaznamy(vypis(zaznam(1, ico="25937499", firma="55555555"), zaznam(2, dalsi=dalsi)), set(), {"25937499", "44444444"}))
+        self.assertEqual(sorted((x["id"], x["a"], x["w"], x.get("sdr")) for x in r), [("2", "00268810", "25937499", 2), ("2", "00268810", "44444444", 2)])
     def test_smlouva_podle_ceny(self):
         s, d = registr.prirad(K, self.cti(zaznam(1, predmet="Něco jiného", cena="500000"), zaznam(2)))
         self.assertEqual((s["id"], d), ("2", []))

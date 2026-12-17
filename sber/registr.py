@@ -36,9 +36,12 @@ def zaznamy(proud, dvojice, firmy=frozenset()):
             continue
         s = e.find(NS + "smlouva")
         if s is not None and text(e, "platnyZaznam") != "0":
-            strany = {i: text(x, "nazev") for x in [s.find(NS + "subjekt"), *s.findall(NS + "smluvniStrana")] if (i := ico8(text(x, "ico")))}
-            for a, w in ((a, w) for a in strany for w in strany if a != w and ((a, w) in dvojice or w in firmy)):
-                yield dict(id=text(e.find(NS + "identifikator"), "idSmlouvy"), u=text(e, "odkaz"), kdy=text(e, "casZverejneni")[:10], a=a, w=w, an=strany[a], wn=strany[w], p=text(s, "predmet"), d=text(s, "datumUzavreni")[:10],
+            protistrany = s.findall(NS + "smluvniStrana")
+            strany = {i: text(x, "nazev") for x in [s.find(NS + "subjekt"), *protistrany] if (i := ico8(text(x, "ico")))}
+            vydal = ico8(text(s.find(NS + "subjekt"), "ico"))
+            # u smluv soupeřů je zadavatel ten, kdo smlouvu zveřejnil; nákupy soupeře a jeho společníci ve sdružení se nepočítají
+            for a, w in ((a, w) for a in strany for w in strany if a != w and ((a, w) in dvojice or w in firmy and a == vydal)):
+                yield dict(**({"sdr": len(protistrany)} if len(protistrany) > 1 else {}), id=text(e.find(NS + "identifikator"), "idSmlouvy"), u=text(e, "odkaz"), kdy=text(e, "casZverejneni")[:10], a=a, w=w, an=strany[a], wn=strany[w], p=text(s, "predmet"), d=text(s, "datumUzavreni")[:10],
                            c=cena(s, "hodnotaBezDph"), cd=cena(s, "hodnotaVcetneDph"), nav=text(s, "navazanyZaznam"),
                            pr=[[text(p, "nazevSouboru"), text(p, "odkaz")] for p in e.iter(NS + "priloha") if text(p, "odkaz")])
         koren.clear()

@@ -34,8 +34,13 @@ def vsechny(k, zaznamy):
     jen když je jediný a záznam žádnou cenu nepopírá: zadavatelé tentýž název používají opakovaně."""
     cena, vitez = k.get("price_contracted"), {ico8(i) for i in re.split(r"[;,\s]+", k.get("winner_ico") or "") if i}
     cisla, nazev = {i.split(":")[-1] for i in [k["id"], *(k.get("slouceno") or [])]}, norm(k["title"])
-    jiste, nejiste = [], []
+    jiste, nejiste, jedny = [], [], {}
+    # tatáž zakázka z překrývajících se období profilu: ponechat úplnější záznam
     for z in zaznamy:
+        kl = (ico8(z["ico"]), frozenset(z["ids"]), norm(z["nazev"]))
+        if kl not in jedny or sum(len(c["uc"]) for c in z["casti"]) > sum(len(c["uc"]) for c in jedny[kl]["casti"]):
+            jedny[kl] = z
+    for z in jedny.values():
         if ico8(z["ico"]) != ico8(k.get("authority_ico")):
             continue
         cislo = bool(z["ids"] & cisla)

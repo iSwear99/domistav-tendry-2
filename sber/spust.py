@@ -17,6 +17,7 @@ KOREN = Path(__file__).resolve().parent.parent
 ZDROJ = "https://iswear99.github.io/domistav-tendry/data/"
 SOUBORY = ("tenders", "competition", "ucasti", "smlouvy", "ai_filter", "changes", "dokumenty", "meta")
 KROKY = ("aktivni", "okruh", "vypisy_registru", "dohledej")
+VERZE_VYPISU = 2      # 2: zadavatel smlouvy soupeře je ten, kdo ji zveřejnil (při změně čtení se výpisy přečtou znovu)
 DILEK = 360      # po kolika sekundách se práce znovu rozdělí a uloží
 BEZ_SOUBORU = ("nen.nipez.cz", "tenderarena.cz")      # dokumenty čtení roboty nedovolují
 den = lambda s: dt.date.fromisoformat(s[:10])
@@ -241,12 +242,15 @@ class Beh:
                 o.update(ceny=nove, cz="písemná zpráva", cu=kon); self.pocty["ceny ze zprav"] += 1
 
     # ── 4. smlouvy a rozpočty ──
-    def registr_z(self, k):
+    def registr_z(self, k, jistota=False):
         s = self.d["smlouvy"]
         l = next((s["links"][i] for i in [k["id"], *(k.get("slouceno") or [])] if i in s["links"]), {})
         # přesný odkaz z profilu má přednost před dohledaným podle firmy a data
         o = self.o(k)
-        return o.get("reg") or (l.get("url") if l.get("confidence") == "high" else k.get("registr_url") or o.get("rs") or l.get("url"))
+        r = o.get("reg") or (l.get("url") if l.get("confidence") == "high" else k.get("registr_url") or o.get("rs"))
+        if not jistota:
+            return r or l.get("url")
+        return (r, False) if r else (l.get("url"), bool(l.get("url")))
 
     def vypisy_registru(self):
         """Měsíční výpisy celého registru: smlouva, kterou původní data nenašla, přílohy a dodatky."""
@@ -254,13 +258,20 @@ class Beh:
             return
         dvojice = {(parovani.ico8(k.get("authority_ico")), i) for k in self.k for i in vitezove(k)}
         zacatky = [k["awarded"] for k in self.k if k.get("awarded") and vitezove(k) and k["awarded"] >= "2016-07"]
+        pary = [(den(k["awarded"]), f"{a}:{i}") for k in self.k if k.get("awarded") and (a := parovani.ico8(k.get("authority_ico"))) for i in vitezove(k)]
+        tri_roky = den(self.dnes) - dt.timedelta(days=3 * 365 + 31)
         for m in registr.mesice((den(min(zacatky)) - dt.timedelta(days=10)).isoformat() if zacatky else self.dnes, self.dnes):
             v = self.vypisy.get(m) or {}
-            konec = dt.date(int(m[:4]), int(m[5:]), 1) + dt.timedelta(days=31 + 45)      # zveřejňuje se do 30 dnů
-            if time.monotonic() > self.konec or v and (stari(self.dnes, v["kdy"]) < 6 or den(v["kdy"]) > konec):
+            zacatek = dt.date(int(m[:4]), int(m[5:]), 1)
+            konec = zacatek + dt.timedelta(days=31 + 45)      # zveřejňuje se do 30 dnů
+            # co se v měsíci hledá: dvojice zakázek, jejichž smlouva mohla vyjít právě tehdy, a soupeři za poslední 3 roky
+            dv = sorted({p for d, p in pary if d - dt.timedelta(days=30) <= zacatek + dt.timedelta(days=31) and d + dt.timedelta(days=150) >= zacatek})
+            fi = sorted(self.firmy) if zacatek + dt.timedelta(days=31) >= tri_roky else []
+            nove = set(dv) - set(v.get("dv", [])) or set(fi) - set(v.get("f", []))
+            if time.monotonic() > self.konec or v and v.get("ver") == VERZE_VYPISU and not nove and (stari(self.dnes, v["kdy"]) < 6 or den(v["kdy"]) > konec):
                 continue
             try:
-                self.vypisy[m] = dict(kdy=self.dnes, z=self.stahni(m, dvojice, self.firmy)); self.pocty["vypisy"] += 1
+                self.vypisy[m] = dict(kdy=self.dnes, ver=VERZE_VYPISU, dv=dv, f=fi, z=self.stahni(m, dvojice, self.firmy)); self.pocty["vypisy"] += 1
             except (OSError, ValueError, SyntaxError) as e:
                 self.pocty["chyby"] += 1; print("výpis registru", m, repr(e), file=sys.stderr)
         podle, vse = collections.defaultdict(list), registr.posledni([x for v in self.vypisy.values() for x in v["z"]])
@@ -333,7 +344,7 @@ class Beh:
             if jiste is not None and not patri(f, vitez, jiste):
                 continue
             r = 2 if f.get("r") == 2 else int(zdroje.podle_nazvu(n))
-            out.append({"n": n or jmeno_souboru(f.get("u") or u), "u": f.get("u") or u, "r": r, **({"d": 1} if d else {}), **({"s": f["s"]} if f.get("s") else {}), **({"p": f["p"]} if f.get("p") else {})})
+            out.append({"n": n or jmeno_souboru(f.get("u") or u), "u": f.get("u") or u, "r": r, **({"d": 1} if d else {}), **({"s": f["s"]} if f.get("s") else {}), **({"p": f["p"]} if f.get("p") else {}), **({"pol": 1} if self.polozky.get(f.get("u") or u) else {})})
         return out
 
     # ── 5. aktivní zakázky ──
@@ -381,8 +392,11 @@ class Beh:
             if i not in podle:
                 continue
             x = {k: o[k] for k in ("ceny", "cz", "cu", "dod") if o.get(k)}
-            if r := self.registr_z(podle[i]):
+            r, nejista = self.registr_z(podle[i], True)
+            if r:
                 x["reg"] = r
+            if nejista:
+                x["low"] = 1   # smlouva dohledaná jen podle firmy a data: web upozorní
             if p := self.prilohy(o, vitezove(podle[i])):
                 x["pr"] = p
             if x:
@@ -423,10 +437,10 @@ def rozpocty(data, stav, vypisy, polozky):
         o, v = stav["zakazky"].get(k["id"]) or {}, sorted(vitezove(k))
         for q in [*(o.get("pr") or []), *(dict(u=x[1]) for x in o.get("sml") or [] if patri(stav["soubory"].get(x[1]) or {}, v, not x[2:] or not x[2]))]:
             if v:
-                pridej(q["u"], {"w": v[0], "t": k["title"], "a": k["authority"], "d": k.get("awarded") or "", "c": k.get("winner_cena") or k.get("price_contracted"), "k": k["id"], **({"nase": 1} if k["id"] in nase_id else {}), **({"dod": 1} if q.get("d") else {})})
+                pridej(q["u"], {"w": v[0], "t": k["title"], "a": k["authority"], "d": k.get("awarded") or "", "c": k.get("winner_cena") or k.get("price_contracted"), "k": k["id"], **({"nase": 1} if k["id"] in nase_id else {}), **({"dod": 1} if q.get("d") else {}), **({"sdr": len(v)} if len(v) > 1 else {})})
     for x in smlouvy_souperu(registr.posledni([x for m in vypisy.values() for x in m["z"]]), souperi(data), dnes):
         for _, u in x["pr"]:
-            pridej(u, {"w": x["w"], "t": x["p"], "a": x["an"], "d": x["d"], "c": x["c"] or round(x["cd"] / 1.21, 2)})
+            pridej(u, {"w": x["w"], "t": x["p"], "a": x["an"], "d": x["d"], "c": x["c"] or round(x["cd"] / 1.21, 2), **({"sdr": x["sdr"]} if x.get("sdr") else {})})
             f.setdefault(x["w"], x["wn"])
     p = {}
     for n, u in enumerate(out):
