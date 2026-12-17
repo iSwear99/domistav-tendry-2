@@ -1,0 +1,10 @@
+.superpowers/
+nahledy/test/
+nahledy/doplnky-stranky.json
+sber/mezipamet/
+__pycache__/
+*.log
+data/
+*.tmp
+
+.publikace/

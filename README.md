@@ -1,0 +1,33 @@
+# DOMISTAV Tendry, nová verze
+
+Přehled veřejných zakázek na stavební práce v okolí Hradce Králové pro DOMISTAV HK s.r.o.
+Běží vedle původní aplikace a čte její veřejná data, nic do ní nezapisuje.
+
+**Web:** https://iswear99.github.io/domistav-tendry-2/
+
+Pracuje výhradně s veřejnými daty (registr veřejných zakázek, profily zadavatelů, NEN, registr smluv, ARES).
+Rozhodnutí o zakázkách (zvažujeme, podáno, skryto) a naše ceny zůstávají jen v prohlížeči, do repozitáře se nikdy nezapisují.
+
+## Stránky
+
+- **Přehled**: co řešit teď, kdy končí lhůty, jak si vedeme, s kým soutěžíme.
+- **Zakázky**: aktivní zakázky s lhůtou, místem, hodnotou a prohlídkou; třídění na zvažujeme, podáno, skryto.
+- **Konkurence**: zadané zakázky v okolí, vítězové, nabídkové ceny, smlouvy a rozpočty.
+- **Moje účasti**: řízení s naší nabídkou, výsledek, odstup od vítěze, rozpočet vítěze.
+- **Ceny konkurence**: položky oceněných rozpočtů ze smluv v registru smluv, srovnání jednotkových cen mezi firmami a s námi, export do Excelu.
+
+## Odkud jsou údaje
+
+| Co | Odkud |
+|---|---|
+| Zakázky, konkurence, účasti | data původní aplikace; bez připojení záložní kopie `data/kopie.js` |
+| Nabídkové ceny soupeřů | XML profilů zadavatelů, výsledky na NEN, písemné zprávy v PDF |
+| Smlouvy, dodatky a rozpočty | měsíční výpisy registru smluv a smlouvy na profilech zadavatelů |
+| Místo, hodnota, prohlídka | stránky zakázek, číselník obcí, ARES |
+
+Data webu obnovuje jednou denně sběr (`sber/spust.py`) a nahrání (`nastroje/nahraj.py`).
+
+## Pro úpravy
+
+- `npm test` spustí všechny testy (Node 24, Python 3.12 s `pypdf`).
+- `js/` výpočty a převod dat, `js/stranky/` stránky, `css/web.css` vzhled, `sber/` sběr. Vzhled popisuje `DESIGN.md`.

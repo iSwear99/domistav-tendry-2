@@ -1,0 +1,4 @@
+{
+  "private": true,
+  "scripts": { "test": "node --test \"testy/*.test.js\" && python -X utf8 -B -m unittest discover -s testy -p \"*_test.py\"" }
+}
