@@ -11,7 +11,7 @@
   const ZDROJ_MISTA = { zadavatel: "podle zadavatele", "název zakázky": "podle názvu zakázky", "sídlo zadavatele": "podle sídla zadavatele", "kraj ze zdroje": "zdroj uvádí jen kraj" };
   const MINULY = { zvazuji: "jste zvažovali", podano: "jste označili jako podanou nabídku", skryte: "jste skryli" };
   const pole = { q: "zq", km: "zkm", lhuta: "zlh", hodnota: "zho", druh: "zdr", ai: "zai" };
-  let tab = "nove", vybrana = null, zpetne = null, pevna = null;
+  let tab = "otevrene", vybrana = null, zpetne = null, pevna = null;
 
   const filtr = () => Object.fromEntries(Object.entries(pole).map(([k, i]) => [k, $(i).value.trim()]));
   const vycisti = () => { for (const [k, i] of Object.entries(pole)) $(i).value = k === "km" ? "50" : ""; };

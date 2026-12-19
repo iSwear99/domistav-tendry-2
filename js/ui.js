@@ -20,7 +20,7 @@
     return t.misto ? `<span class="o">${esc(t.misto)}</span><small>${km}</small>` : t.km != null ? `<span>${km}</span>` : DT.nic("neurčeno");
   };
 
-  // rámeček s počtem dnů do lhůty, stejný v seznamu i na Přehledu
+  // rámeček s počtem dnů do lhůty, stejný pro všechny zakázky
   DT.ramecek = (t, dnes) => {
     const d = dnu(t.deadline, dnes), ozn = DT.oznaceni(t, dnes), stari = -(dnu(t.published, dnes) ?? 0);
     if (d == null) return `<span class="dny bez">?<small>lhůta neuvedena</small>${ozn ? "<small>neaktivní</small>" : t.published ? `<small class="${stari > 60 ? "stare" : ""}">vyhl. ${dat(t.published)}</small>` : ""}</span>`;
@@ -32,17 +32,20 @@
   const HL = {
     zakazky: [["lhuta", "Lhůta"], ["nazev", "Název"], ["km", "Vzdálenost"], ["cena", "Hodnota"], ["vyhl", "Vyhlášeno"]],
     konkurence: [["datum", "Zadáno"], ["nazev", "Zakázka a vítěz"], ["cena", "Cena"], ["nabidky", "Nabídky"], ["km", "Km"]],
-    firmy: [["pocet", "Zakázek"], ["nazev", "Firma"], ["pomer", "Cena proti předpokládané"], ["snami", "S námi v řízení"], ["objem", "Objem"]],
+    souperi: [["spolu", "Společná řízení"], ["nazev", "Firma"], ["vyhry", "Výhry"], ["rozdil", "Rozdíl ceny"]],
+    vitezove: [["pocet", "Výhry"], ["nazev", "Firma"], ["objem", "Objem"], ["rozdil", "Proti odhadu"]],
     ucasti: [["datum", "Datum"], ["nazev", "Zakázka"], ["cena", "Cena"], ["nabidky", "Nabídky"]],
   };
   const HOD = {
     lhuta: (t) => t.deadline, nazev: (t) => t.title ?? t.n, cena: (t) => "wcena" in t ? t.wcena : "price" in t ? t.price : t.value, km: (t) => t.km, vyhl: (t) => t.published || null,
-    datum: (t) => t.awarded || t.datum || null, nabidky: (c) => c.ceny || null, pocet: (f) => f.pocet, objem: (f) => f.objem, pomer: (f) => f.pomer, snami: (f) => DT.stav.souperi.get(f.k)?.spolu,
+    datum: (t) => t.awarded || t.datum || null, nabidky: (c) => c.ceny || null, pocet: (f) => f.pocet, objem: (f) => f.objem, spolu: (f) => f.spolu, vyhry: (f) => f.vyhry, rozdil: (f) => f.rozdil,
   };
-  const ODSHORA = ["cena", "objem", "pocet", "datum", "nabidky", "snami", "vyhl"];
-  const raz = { zakazky: ["lhuta", 1], konkurence: ["datum", -1], firmy: ["objem", -1], ucasti: ["datum", -1] };
+  const ODSHORA = ["cena", "objem", "pocet", "datum", "nabidky", "spolu", "vyhry", "vyhl", "lhuta"];
+  const raz = { zakazky: ["lhuta", -1], konkurence: ["datum", -1], souperi: ["spolu", -1], vitezove: ["objem", -1], ucasti: ["datum", -1] };
+  // nové zakázky mívají nejdelší lhůtu; kde lhůta chybí, řadí se sestupně, jako by byla měsíc po vyhlášení
+  const lhutaOdhad = (t) => t.deadline ?? (DT.jeDatum(t.published) ? DT.posunDny(t.published, 30) : null);
   DT.serad = (a, s) => {
-    const [k, d] = raz[s], f = HOD[k];
+    const [k, d] = raz[s], f = k === "lhuta" && d < 0 ? lhutaOdhad : HOD[k];
     return [...a].sort((x, y) => { const p = f(x), q = f(y); return p == null || q == null ? (p == null) - (q == null) : d * (typeof p === "string" ? p.localeCompare(q, "cs") : p - q); });
   };
   DT.prerad = (s, k) => { if (raz[s][0] === k) raz[s][1] *= -1; else raz[s] = [k, ODSHORA.includes(k) ? -1 : 1]; };
@@ -67,12 +70,12 @@
   DT.poctyNabidek = (x) => !x.b.length ? DT.nic("?") : `<span class="${x.ceny ? "" : "muted"}" title="Zveřejněné ceny a počet uchazečů">${x.ceny} z ${x.b.length}</span>`;
   DT.nabidky = (x) => {
     if (!x.b.length) return "";
-    const ven = (b) => b.v || b.o, cena = x.wcena ?? (x.est ? null : x.price), vitez = (b) => b.w || (b.i && b.i === x.wico);
-    const bs = x.b.map((b) => b.i === MY && b.c == null && x.my ? { ...b, c: x.my } : vitez(b) && b.c == null && cena ? { ...b, c: cena, smluvni: true } : b).sort((a, b) => (a.c ?? Infinity) - (b.c ?? Infinity) || 0);
+    const ven = (b) => b.v || b.o, cena = x.wcena ?? (x.est ? null : x.price), vitez = (b) => DT.jeVitez(x, b);
+    const bs = DT.cenyNabidek(x).sort((a, b) => (a.c ?? Infinity) - (b.c ?? Infinity) || 0);
     const radky = bs.map((b) => `<tr class="${b.i === MY ? "my" : ven(b) ? "mimo" : ""}"><td>${b.i && b.i !== MY ? `<a href="${esc(DT.adresa("konkurence", "", { firma: b.i }))}">${esc(b.n)}</a>` : `<b>${esc(b.n)}</b>`}${ven(b) ? `<small>${b.o ? "odstoupila" : "vyloučena"}${b.d && b.d !== "Ostatní" ? ": " + esc(b.d) : ""}</small>` : b.smluvni ? "<small>cena ze smlouvy</small>" : ""}</td><td class="p num">${b.c != null ? kc(b.c) : DT.nic("nezveřejněna")}</td><td class="p num">${vitez(b) ? '<b class="vyh">vítěz</b>' : b.c != null && cena ? pct((b.c / cena - 1) * 100) : ""}</td></tr>`).join("");
     const zeZpravy = bs.some((b) => b.z), dok = x.cu || x.doc;
     const odkud = zeZpravy ? `Část cen je automaticky vyčtená z dokumentů řízení, ověřte je.${dok ? ` <a href="${esc(dok)}" target="_blank" rel="noopener noreferrer">Otevřít dokument${NK}</a>` : ""}`
-      : x.cz && x.ceny ? `Ceny zveřejnil ${x.cz === "NEN" ? "portál NEN" : "zadavatel na svém profilu"}.${x.cu && x.cz === "NEN" ? ` <a href="${esc(x.cu)}" target="_blank" rel="noopener noreferrer">Výsledek na NEN${NK}</a>` : ""}`
+      : x.cz && x.ceny ? `Ceny zveřejnil ${x.cz === "NEN" ? "portál NEN" : "zadavatel na svém profilu"}.${x.cu && (x.cz === "NEN" || x.cz === "písemná zpráva") ? ` <a href="${esc(x.cu)}" target="_blank" rel="noopener noreferrer">${x.cz === "NEN" ? "Výsledek na NEN" : "Písemná zpráva na profilu"}${NK}</a>` : ""}`
       : !x.ceny ? "Ceny nabídek zadavatel ve strojově čitelné podobě nezveřejnil." : "";
     return `<h3>Uchazeči (${bs.length})</h3><table class="tab"><thead><tr><th>Firma</th><th class="p">Nabídka bez DPH</th><th class="p">Proti vítězi</th></tr></thead><tbody>${radky}</tbody></table>${odkud && `<p class="pozn">${odkud}</p>`}`;
   };
@@ -86,6 +89,6 @@
     const po = (p) => p.pol ? `, <a href="${esc(DT.adresa("ceny", DT.klicRozpoctu(p.u)))}">po položkách</a>` : "";
     return `<h3>Smlouva a přílohy (${x.pr.length})</h3><ul>${x.pr.map((p) => `<li><a href="${esc(stranou(p))}" target="_blank" rel="noopener noreferrer">${esc(p.n)}${NK}</a>${p.r ? ", " + popis(p) : ""}${p.d ? " (dodatek)" : ""}${po(p)}</li>`).join("")}</ul>${r.length ? "" : '<p class="pozn">Rozpočet jsme v přílohách nenašli. Zadavatel ho nepřiložil, skryl jako obchodní tajemství, nebo jde o naskenovaný dokument.</p>'}`;
   };
-  DT.cenyFirmy = (ico) => /^\d{8}$/.test(ico) && ico !== MY ? `<a class="tl" href="${esc(DT.adresa("ceny", "", { firma: ico }))}">Ceny vítěze z jeho rozpočtů</a>` : "";
+  DT.cenyFirmy = (ico, text = "Ceny vítěze z jeho rozpočtů") => /^\d{8}$/.test(ico) && ico !== MY ? `<a class="tl" href="${esc(DT.adresa("ceny", "", { firma: ico }))}">${text}</a>` : "";
   DT.smlouvaPozn = (x) => x.low && x.reg ? '<p class="pozn">Smlouva je přiřazená jen podle firmy a data, cena nesedí přesně. Ověřte ji.</p>' : "";
 })(globalThis.DT ??= {});

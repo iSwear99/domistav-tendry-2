@@ -30,12 +30,12 @@
     return u;
   };
 
-  const STRANKY = ["prehled", "zakazky", "konkurence", "ucasti", "ceny"];
+  const STRANKY = ["zakazky", "konkurence", "ucasti", "ceny"];
   DT.adresa = (s, id, q) => `#/${s}${id ? "/" + encodeURIComponent(id) : ""}${q ? "?" + new URLSearchParams(q) : ""}`;
   DT.ctiAdresu = (hash) => {
     const [cesta, q] = hash.replace(/^#\/?/, "").split("?"), [s, kod] = cesta.split("/");
     let id = null;
     try { id = kod ? decodeURIComponent(kod) : null; } catch { /* poškozená adresa: stačí otevřít seznam */ }
-    return { s: STRANKY.includes(s) ? s : "prehled", id, q: Object.fromEntries(new URLSearchParams(q ?? "")) };
+    return { s: STRANKY.includes(s) ? s : "zakazky", id, q: Object.fromEntries(new URLSearchParams(q ?? "")) };
   };
 })(globalThis.DT ??= {});

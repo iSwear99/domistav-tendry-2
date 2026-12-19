@@ -1,0 +1,19 @@
+{
+ "rvz:RVZ2600112028": {"cu": "https://tenderarena.cz/dodavatel/zakazka/904250", "ceny": [
+  ["STYLBAU, s.r.o.", "25957481", 25849474.38, "w"], ["REDOMO a.s.", "25937499", 26769504.17], ["SL HOLDING CZ s.r.o.", "28823001", 27382971.00], ["DOMISTAV HK s.r.o.", "26007177", 27444033.81],
+  ["STAFI FINALIZACE STAVEB s.r.o.", "25968203", 27775051.80], ["STINTER CZ s.r.o.", "25959506", 29264061.24], ["KERSON spol. s r.o.", "45536040", 29712805.04], ["Stavrecon Pardubice s.r.o.", "05925801", 31579685.30],
+  ["ELEKTRO MOSEV spol. s r.o.", "42228573", null, "o", "Účastník odstoupil 6. 10. 2026."], ["PRVNÍ STAVEBNÍ CHRUDIM a.s.", "46504621", null, "v", "Po výzvě k objasnění nízké ceny předložil nový rozpočet s vyšší cenou."]]},
+ "rvz:RVZ2600087646": {"cu": "https://tenderarena.cz/dodavatel/zakazka/888438", "ceny": [
+  ["REDOMO a.s.", "25937499", 23598077.74, "w"], ["SL HOLDING CZ s.r.o.", "28823001", 24165140.00], ["VALC, s.r.o.", "45537151", 25484581.53], ["J. Pišta a spol., společnost s r.o.", "00578894", 26668794.92],
+  ["MARHOLD a.s.", "15050050", 27316585.95], ["DOMISTAV HK s.r.o.", "26007177", 36558009.04]]},
+ "rvz:RVZ2600000191": {"cu": "https://tenderarena.cz/dodavatel/zakazka/843320", "ceny": [
+  ["REDOMO a.s.", "25937499", 37495941.68, "w"], ["MESSA Invest, s.r.o.", "25319540", 32952538.63, "v", "Závažná pochybení při plnění dřívějších smluv s veřejnými zadavateli, § 48 odst. 5 písm. d)."], ["VALC, s.r.o.", "45537151", 38643953.90],
+  ["REKOP s.r.o.", "27499499", 37417889.44], ["DOMISTAV HK s.r.o.", "26007177", 33902599.21], ["ANARKADA s.r.o.", "05291411", 38939674.21]]},
+ "rvz:RVZ2500203001": {"cu": "https://tenderarena.cz/dodavatel/zakazka/842947", "ceny": [
+  ["STAVER Luže s.r.o.", "03564240", 5505727.95, "w"], ["MESSA Invest, s.r.o.", "25319540", 5268114.79, "v", "Závažná pochybení při plnění dřívějších smluv s veřejnými zadavateli, § 48 odst. 5 písm. d)."], ["V.P.N., spol. s r.o.", "25947281", 5530182.76],
+  ["ELEKTRO MOSEV spol. s r.o.", "42228573", 5841712.75], ["DOMISTAV HK s.r.o.", "26007177", 6126249.30], ["Hanč CONSTRUCTION s.r.o.", "23209593", 6300263.00]]},
+ "rvz:RVZ2600236175": {"cu": "https://tenderarena.cz/dodavatel/zakazka/469658", "ceny": [
+  ["REDOMO a.s.", "25937499", 19932295.20, "w"], ["DOMISTAV HK s.r.o.", "26007177", 20756674.93], ["ELEKTRO MOSEV spol. s r.o.", "42228573", 21144568.57], ["REKOP s.r.o.", "27499499", 21430999.05],
+  ["VALC, s.r.o.", "45537151", 21698000.00], ["MEGAS s.r.o.", "25989421", 22480338.74], ["TIMRA s.r.o.", "04806859", 24575864.81]]},
+ "rvz:RVZ2600206545": {"res": "zruseno"}
+}

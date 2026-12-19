@@ -9,7 +9,7 @@ test("stažení dat", async () => {
 });
 test("adresy stránek", () => {
   eq(DT.ctiAdresu(DT.adresa("zakazky", "profil:kr:VZ-1/2", { lhuta: "7" })), { s: "zakazky", id: "profil:kr:VZ-1/2", q: { lhuta: "7" } });
-  eq(DT.ctiAdresu("#/zakazky/%E0%A4%A").s, "zakazky"); eq(DT.ctiAdresu("#/zakazky/%E0%A4%A").id, null); eq(DT.ctiAdresu("#/nesmysl").s, "prehled"); eq(DT.ctiAdresu("").s, "prehled"); eq(DT.ctiAdresu("#/ucasti"), { s: "ucasti", id: null, q: {} });
+  eq(DT.ctiAdresu("#/zakazky/%E0%A4%A").s, "zakazky"); eq(DT.ctiAdresu("#/zakazky/%E0%A4%A").id, null); for (const a of ["#/nesmysl", "", "#/prehled"]) eq(DT.ctiAdresu(a), { s: "zakazky", id: null, q: {} }); eq(DT.ctiAdresu("#/ucasti"), { s: "ucasti", id: null, q: {} });
 });
 test("upozornění nad stránkou", () => {
   const z = { dnes: "2026-12-17", chybi: [], kopie: "", neulozeno: false, meta: { updated: "2026-12-16T08:00:00+01:00", errors: [] } };

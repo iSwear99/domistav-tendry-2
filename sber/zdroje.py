@@ -46,8 +46,8 @@ def adresa(u):
 
 
 def _ucastnik(e):
-    c = cislo(prvni(e, "nabidkova_cena_bez_dph"))
-    return dict(n=prvni(e, "nazev_subjektu", "nazev_dodavatele"), i=prvni(e, "ico"), c=c if c and c >= 1000 else None,
+    c = cislo(prvni(e, "nabidkova_cena_bez_dph", "cena_bez_dph"))
+    return dict(n=prvni(e, "nazev_subjektu", "nazev_dodavatele", "nazev_ucastnika"), i=prvni(e, "ico"), c=c if c and c >= 1000 else None,
                 v=prvni(e, "ucastnik_vyloucen") in ("1", "true"), o=prvni(e, "ucastnik_odstoupil") in ("1", "true"), d=prvni(e, "duvod_vylouceni"))
 
 
@@ -59,14 +59,14 @@ def cti_profil(b):
         return None
     if tag(koren) == "html":
         return None
-    ico, out = prvni(koren, "ico_zadavatele"), []
+    ico, out = prvni(koren, "ico_zadavatele", "ico_vlastni"), []      # druhá jména polí: výpis podle starší vyhlášky
     for z in (e for e in koren.iter() if tag(e) == "zakazka"):
         casti = [e for e in z.iter() if tag(e) == "cast_zakazky"] or [z]
         out.append(dict(
             ico=ico, nazev=prvni(z, "nazev_vz"),
-            ids={e.text.strip() for e in z.iter() if tag(e) in ("id_objektu", "id_nipez", "evidencni_cislo_vvz") and (e.text or "").strip()} - {""},
+            ids={e.text.strip() for e in z.iter() if tag(e) in ("id_objektu", "id_nipez", "evidencni_cislo_vvz", "kod_vz_na_profilu", "kod_vz_na_vvz") and (e.text or "").strip()} - {""},
             casti=[dict(nazev=prvni(c, "nazev_casti_vz"), uc=[u for e in c.iter() if tag(e) == "ucastnik" and (u := _ucastnik(e))["n"]],
-                        ceny=[v for e in c.iter() if tag(e) == "smluvni_cena_bez_dph" and (v := cislo(e.text))],
+                        ceny=[v for e in c.iter() if tag(e) in ("smluvni_cena_bez_dph", "cena_celkem_dle_smlouvy_bez_dph") and (v := cislo(e.text))],
                         reg=[adresa(e.text) for e in c.iter() if tag(e) == "url_v_registru_smluv" and "/smlouva/" in (e.text or "")]) for c in casti],
             dok=[(prvni(d, "typ_dokumentu"), prvni(d, "jiny_dokument_nazev"), adresa(prvni(d, "url"))) for d in z.iter() if tag(d) == "dokument" and prvni(d, "url")]))
         if len(out[-1]["ids"]) > 1 and len(casti) == 1:      # číslo části není číslo zakázky

@@ -46,3 +46,21 @@ test("lhůta z doplňků jen když se živá od čtení stránky nezměnila", ()
   const r = vzorek(); r.tenders[0].deadline = null; eq(DT.preved(r, doplnky()).T[0].deadline, "2026-12-23T10:00");
 });
 test("všichni vítězové zakázky", () => eq(DT.preved(vzorek()).K[0].wicos, ["11111111", "22222222"]));
+test("dohledané účasti se přidají, ale nezdvojí", () => {
+  const d = doplnky(), nova = { id: "profil:1:VZ-9", title: "Křížová", authority: "Domov", authority_ico: "00579033", vysledek: "vyhra", deadline: "2026-03-02", price_contracted: 4e6, winner: "DOMISTAV HK s.r.o.", winner_ico: "26007177", bidders: [] };
+  d.ucasti = [nova]; eq(DT.preved(vzorek(), d).U.map((u) => [u.id, u.res]).at(-1), ["profil:1:VZ-9", "vyhra"]);
+  const r = vzorek(); r.ucasti.ucasti.z = { ...nova, id: "rvz:9" }; eq(DT.preved(r, d).U.filter((u) => u.title === "Křížová").length, 1);
+  r.ucasti.ucasti.z.deadline = "2025-03-02"; eq(DT.preved(r, d).U.filter((u) => u.title === "Křížová").length, 2);
+});
+test("zrušené řízení není čekání ani prohra", () => {
+  const d = doplnky(); d.zakazky.u3 = { res: "zruseno" }; const { U } = DT.preved(vzorek(), d);
+  eq(U.find((u) => u.id === "u3").res, "zruseno");
+});
+test("nabídky: dvojí zápis s daní a bez daně, ceny s DPH, doplněné IČO podle jména", () => {
+  const r = vzorek(), k = r.competition[0]; k.winner = "A s.r.o."; k.winner_ico = "11111111"; k.price_contracted = 1e7;
+  k.bidders = [{ nazev: "A s.r.o.", ico: "11111111", cena: 1.21e7, vybran: true }, { nazev: "C s.r.o.", ico: "33333333", cena: 1.331e7 }, { nazev: "C s.r.o.", ico: "", cena: 1.1e7 }, { nazev: "A s.r.o.", ico: "", cena: 1e7, vybran: true }];
+  eq(DT.preved(r, null).K[0].b.map((b) => [b.i, b.c]), [["11111111", 1e7], ["33333333", 1.1e7]]);
+  k.bidders = k.bidders.slice(0, 2); eq(DT.preved(r, null).K[0].b.map((b) => b.c), [1e7, 1.1e7]);
+  k.bidders = [{ nazev: "A s.r.o.", ico: "11111111", cena: 1e7, vybran: true }, { nazev: "A s.r.o.", ico: "11111111", cena: 4e6, vybran: true }]; eq(DT.preved(r, null).K[0].b.length, 2);
+  r.competition[2].winner = "C s.r.o."; r.competition[2].winner_ico = ""; k.bidders.push({ nazev: "C s.r.o.", ico: "33333333", cena: 1 }); const c = DT.preved(r, null).K[2]; eq([c.wico, c.wicos], ["33333333", ["33333333"]]);
+});

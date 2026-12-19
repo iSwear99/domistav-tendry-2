@@ -22,7 +22,28 @@
     return vsichni ? [...spojene, ...zbyle] : spojene;
   }
 
+  /* Zdroj občas zapíše tutéž nabídku dvakrát, s daní a bez daně, nebo uvede všechny ceny s daní.
+     Pozná se to podle poměru 1,21: u dvojice uvnitř firmy, nebo u vítěze proti smluvní ceně. */
+  const sDani = (a, b) => Boolean(a && b) && Math.abs(a / b / 1.21 - 1) < .003;
+  function bezDane(b, smluvni, vitez) {
+    const out = [];
+    for (const x of b) {
+      const j = out.findIndex((y) => (y.i && x.i ? y.i === x.i : DT.norm(y.n) === DT.norm(x.n)) && (sDani(x.c, y.c) || sDani(y.c, x.c) || x.c === y.c && x.n !== "Neuvedený účastník"));
+      if (j < 0) out.push(x);
+      else out[j] = { ...out[j], i: out[j].i || x.i, w: out[j].w || x.w, v: out[j].v || x.v, o: out[j].o || x.o, c: x.c == null ? out[j].c : Math.min(x.c, out[j].c) };
+    }
+    const v = out.filter((x) => vitez(x) && x.c);
+    return out.length === b.length && v.length === 1 && sDani(v[0].c, smluvni) ? out.map((x) => x.c == null ? x : { ...x, c: Math.round(x.c / .0121) / 100 }) : out;
+  }
+
   DT.preved = (raw, dopl) => {
+    // firma bez IČO je tatáž, když její jméno jinde v datech nese jediné IČO
+    const jmena = new Map(), pridej = (n, i) => { if (n && i) (jmena.get(DT.norm(n)) ?? jmena.set(DT.norm(n), new Set()).get(DT.norm(n))).add(i); };
+    for (const x of [...(raw.competition ?? []), ...Object.values(raw.ucasti?.ucasti ?? {}), ...(dopl?.ucasti ?? [])]) {
+      for (const q of x.bidders ?? []) pridej(q.nazev, q.ico);
+      if (!/[;,]/.test(x.winner_ico ?? "")) pridej(prvni(x.winner), prvni(x.winner_ico));
+    }
+    const icoPodle = (n) => { const s = jmena.get(DT.norm(n)); return s?.size === 1 ? [...s][0] : ""; };
     const ai = raw.ai_filter?.verdikty ?? {}, zmeny = raw.changes ?? {}, zd = raw.dokumenty?.zd ?? {};
     const links = raw.smlouvy?.links ?? {}, prilohy = raw.smlouvy?.prilohy ?? {};
     const aktivni = dopl?.aktivni ?? {}, zak = dopl?.zakazky ?? {}, mimo = new Set(dopl?.mimo ?? []);
@@ -47,9 +68,11 @@
       const puvodni = DT.url(l?.url) || DT.url(x.registr_url), reg = DT.url(o.reg) || puvodni;
       const p = new Map((prilohy[puvodni] ?? []).filter(() => reg === puvodni).map((q) => [q.url, { n: q.nazev, u: DT.url(q.url), r: q.rozpocet ? 1 : 0 }]));
       for (const q of o.pr ?? []) p.set(q.u, { ...q, u: DT.url(q.u), r: Math.max(q.r || 0, p.get(q.u)?.r ?? 0) });
-      const b = spojNabidky((x.bidders ?? []).map(ucastnik), o.ceny ?? []);
+      const win = prvni(x.winner), wico = prvni(x.winner_ico) || icoPodle(win), wicos = String(x.winner_ico ?? "").split(/[;,\s]+/).filter(Boolean);
+      if (!wicos.length && wico) wicos.push(wico);
+      const b = bezDane(spojNabidky((x.bidders ?? []).map(ucastnik), o.ceny ?? []).map((q) => q.i ? q : { ...q, i: icoPodle(q.n) }), x.estimated ? null : cislo(x.price_contracted), (q) => q.w || wicos.includes(q.i));
       return {
-        id: x.id, title: x.title || "Název neuveden", authority: x.authority || "Zadavatel neuveden", aico: x.authority_ico || "", win: prvni(x.winner), wico: prvni(x.winner_ico), wicos: String(x.winner_ico ?? "").split(/[;,\s]+/).filter(Boolean),
+        id: x.id, title: x.title || "Název neuveden", authority: x.authority || "Zadavatel neuveden", aico: x.authority_ico || "", win, wico, wicos,
         value: cislo(x.value), published: x.published || "", deadline: x.deadline || null, url, jenProfil: DT.jenProfil(url), reg, low: o.reg ? Boolean(o.low) : Boolean(reg) && l?.confidence === "low",
         slouceno: x.slouceno ?? [], b, ceny: b.filter((q) => q.c != null).length, cz: o.ceny ? o.cz || "" : "", cu: o.ceny ? DT.url(o.cu) : "",
         pr: [...p.values()].filter((q) => q.u).sort((a, c) => c.r - a.r),
@@ -59,8 +82,11 @@
       ...spol(c), winv: c.winner || "", awarded: c.awarded || "", price: cislo(c.price_contracted), est: Boolean(c.estimated), paid: cislo(c.price_paid),
       km: mimo.has(c.id) ? null : cislo(c.dist_km), mimo: mimo.has(c.id),
     }));
-    const U = Object.values(raw.ucasti?.ucasti ?? {}).map((u) => ({
-      ...spol(u), res: ["vyhra", "prohra"].includes(u.vysledek) ? u.vysledek : "ceka", my: cislo(u.my?.cena), wcena: cislo(u.winner_cena) || cislo(u.price_contracted),
+    const puvodni = Object.values(raw.ucasti?.ucasti ?? {}), den = (x) => String(x.deadline ?? "").slice(0, 10);
+    // původní data mohla dohledané řízení mezitím dostat sama: stejný zadavatel, název a lhůta, která si neodporuje
+    const jeTam = (x) => puvodni.some((u) => u.id === x.id || u.authority_ico === x.authority_ico && DT.norm(u.title) === DT.norm(x.title) && (!den(u) || !den(x) || den(u) === den(x)));
+    const U = [...puvodni, ...(dopl?.ucasti ?? []).filter((x) => !jeTam(x))].map((u) => ({
+      ...spol(u), res: ["vyhra", "prohra", "zruseno"].find((r) => r === (zak[u.id]?.res ?? u.vysledek)) ?? "ceka", my: cislo(u.my?.cena), wcena: cislo(u.winner_cena) || cislo(u.price_contracted),
       datum: (u.awarded || u.deadline || u.published || "").slice(0, 10), doc: DT.url(u.ceny_dok), rucne: false,
     }));
     for (const u of U) u.my ??= u.b.find((b) => b.i === MY)?.c ?? null;

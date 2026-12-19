@@ -12,7 +12,7 @@
     // archiv má tisíce ukončených zakázek; potřeba jsou jen aktivní a ty, u kterých mohlo padnout rozhodnutí
     const T = zdroj.T.filter((t) => !t.expired || R[t.id] || zajem.has(t.aico)), stavy = DT.urciStavy(T, R), { U, hotove } = DT.spojUcasti(zdroj.U, zdroj.K, T, R);
     for (const id of hotove) if (stavy.has(id)) stavy.get(id).hotovo = true;
-    DT.stav = { T, K: zdroj.K, U, R, stavy, dnes: dnesek(), meta: zdroj.meta, chybi: zdroj.chybi, kopie: zdroj.kopie, souperi: new Map(DT.souperi(U).map((f) => [f.ico, f])) };
+    DT.stav = { T, K: zdroj.K, U, R, stavy, dnes: dnesek(), meta: zdroj.meta, chybi: zdroj.chybi, kopie: zdroj.kopie, souperi: DT.souperi(U, zdroj.K) };
   }
   function upozorni() {
     $("upozorneni").innerHTML = DT.upozorneni({ ...DT.stav, neulozeno }).map((u) => `<div class="upoz"><span>${esc(u.text)}</span>${u.znovu ? '<button class="tl" data-znovu>Zkusit znovu</button>' : ""}${u.vic ? `<details><summary>Podrobnosti</summary><ul>${u.vic.map((v) => `<li>${esc(v)}</li>`).join("")}</ul></details>` : ""}</div>`).join("");
@@ -30,10 +30,11 @@
     akt = s;
     for (const x of $$(".str")) x.hidden = x.id !== "s-" + s;
     for (const a of $$(".nav a")) if (a.getAttribute("href") === "#/" + s) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-    document.body.classList.toggle("vdet", Boolean(id)); document.title = st.nazev + ", DOMISTAV Tendry";
+    const detail = Boolean(id || (s === "konkurence" && q.firma));
+    document.body.classList.toggle("vdet", detail); document.title = st.nazev + ", DOMISTAV Tendry";
     st.otevri?.(id, q); st.kresli();
-    if (id) { DT.naOci(); for (const d of $$(`#s-${s} .det`)) d.scrollTop = 0; }
-    $("tip").hidden = true; $("vysledky").hidden = true;
+    if (detail) { DT.naOci(); for (const d of $$(`#s-${s} .det`)) d.scrollTop = 0; }
+    $("vysledky").hidden = true;
   }
   addEventListener("hashchange", () => { if (zdroj) jdi(); });
 
@@ -44,11 +45,7 @@
     if (!e.target.closest("#zda")) $("zda").open = false;
     const x = e.target.closest("button,[data-skok]"); if (!x) return;
     const d = x.dataset;
-    if (d.skok) {
-      e.preventDefault();
-      if (d.skok === "obsah") $("obsah").focus();
-      else $(d.skok).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
-    }
+    if (d.skok) { e.preventDefault(); $(d.skok).focus(); }
     else if ("znovu" in d) start();
     else if (!zdroj) { if (x.id === "nastaveni") DT.hlaska("Nastavení se otevře, až se načtou data."); }
     else if (x.id === "nastaveni") DT.nastaveni.otevri();
@@ -64,9 +61,9 @@
     if (e.target.id === "obnova" && e.target.files[0]) DT.nastaveni.soubor(e.target.files[0]);
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { $("zda").open = false; $("vysledky").hidden = true; $("tip").hidden = true; }
+    if (e.key === "Escape") { $("zda").open = false; $("vysledky").hidden = true; }
     if (e.repeat && !e.key.startsWith("Arrow")) return;      // držená klávesa nesmí roztřídit řadu zakázek
-    if (!zdroj || $("okno").open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey || akt === "prehled") return;
+    if (!zdroj || $("okno").open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       const r = $$(`#s-${akt} .sez .z`), i = r.findIndex((a) => a.classList.contains("sel")), n = i < 0 ? null : r[i + (e.key === "ArrowDown" ? 1 : -1)];
       if (n) { const detail = document.body.classList.contains("vdet"); history.replaceState(null, "", (n.matches("a") ? n : n.querySelector("a")).getAttribute("href")); jdi(); document.body.classList.toggle("vdet", detail); }
@@ -82,24 +79,13 @@
     const cast = (n, a) => a.length ? `<h2>${n}</h2>${a.slice(0, 5).join("")}${a.length > 5 ? `<small style="padding:2px 8px">a další: ${a.length - 5}</small>` : ""}` : "";
     const o = (h, n, p) => `<a href="${esc(h)}">${esc(n)}<small>${esc(p)}</small></a>`;
     v.innerHTML = cast("Aktivní zakázky", T.filter((t) => DT.ziva(t, dnes) && ma(t.title, t.authority, t.misto)).map((t) => o(adresa("zakazky", t.id), t.title, t.authority)))
-      + cast("Firmy", DT.firmy(K).filter((f) => ma(f.n, f.ico)).sort((a, b) => b.pocet - a.pocet).map((f) => o(adresa("konkurence", "", { firma: f.k }), f.n, `${f.pocet} ${DT.sklon(f.pocet, "výhra", "výhry", "výher")}`)))
+      + cast("Firmy", DT.vitezove(K).filter((f) => ma(f.n, f.ico)).sort((a, b) => b.pocet - a.pocet).map((f) => o(adresa("konkurence", "", { firma: f.k }), f.n, `${f.pocet} ${DT.sklon(f.pocet, "výhra", "výhry", "výher")}`)))
       + cast("Moje účasti", U.filter((u) => ma(u.title, u.authority)).map((u) => o(adresa("ucasti", u.id), u.title, u.authority)))
       + cast("Zadané zakázky", K.filter((c) => ma(c.title, c.authority)).map((c) => o(adresa("konkurence", c.id), c.title, c.win || c.authority)))
       || '<p class="prazdno" style="padding:16px">Nic jsme nenašli. Zkuste kratší část názvu nebo IČO.</p>';
     v.hidden = false;
   });
   $("gq").addEventListener("focus", () => { if ($("gq").value.trim().length > 1 && $("vysledky").innerHTML) $("vysledky").hidden = false; });
-
-  // ── popisky u grafů ──
-  const tip = (e) => {
-    const x = e.target.closest?.("[data-tip]"), t = $("tip");
-    if (!x) { t.hidden = true; return; }
-    t.innerHTML = esc(x.dataset.tip) + (x.dataset.tip2 ? `<small>${esc(x.dataset.tip2)}</small>` : ""); t.hidden = false;
-    const r = x.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
-    t.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
-    t.style.top = (r.top - h - 8 > 4 ? r.top - h - 8 : r.bottom + 8) + "px";
-  };
-  document.addEventListener("mouseover", tip); document.addEventListener("focusin", tip);
 
   // ── vzhled ──
   const VZHLED = "dt2.vzhled";
@@ -123,8 +109,8 @@
       raw = await nactiKopii(); kopie = raw?.kdy ?? "";
       if (!raw) {
         if (zdroj) { DT.hlaska("Nová data se nepodařilo stáhnout."); return; }
-        for (const x of $$(".str")) x.hidden = x.id !== "s-prehled";
-        $("prehled").innerHTML = `<div class="prazdno"><p>Data se nepodařilo stáhnout a uložená kopie tu není. Zkontrolujte připojení k internetu.</p><p>${esc(e.message)}</p><p style="margin-top:16px"><button class="tl hl" data-znovu>Zkusit znovu</button></p></div>`;
+        for (const x of $$(".str")) x.hidden = x.id !== "s-zakazky";
+        $("zse").innerHTML = `<div class="prazdno"><p>Data se nepodařilo stáhnout a uložená kopie tu není. Zkontrolujte připojení k internetu.</p><p>${esc(e.message)}</p><p style="margin-top:16px"><button class="tl hl" data-znovu>Zkusit znovu</button></p></div>`;
         return;
       }
     }

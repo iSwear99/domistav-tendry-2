@@ -14,8 +14,6 @@
     if (kod === "otevrene") return ziva && (s.stav === "nove" || s.stav === "zvazuji");
     return s.stav === kod && (ziva || kod === "zvazuji" || kod === "podano") && !(kod === "podano" && s.hotovo);
   });
-  // rozdělení podle lhůty: stejné volby má filtr v seznamu i graf na Přehledu
-  DT.LHUTY = [["7", "do 7 dnů"], ["8-14", "8 až 14 dnů"], ["15-30", "15 až 30 dnů"], ["31-", "později"], ["bez", "neuvedena"]];
   const veLhute = (d, f) => { if (!f) return true; if (f === "bez") return d == null; const [a, b] = f.includes("-") ? f.split("-") : ["0", f]; return d != null && d >= +a && (!b || d <= +b); };
   DT.filtrZ = (a, f, dnes) => a.filter((t) => {
     const d = dnu(t.deadline, dnes);
@@ -33,15 +31,34 @@
       && (!f.firma || DT.klicFirmy(c) === f.firma) && (!f.ceny || c.ceny > 1) && (!f.rozpocet || c.pr.some((p) => p.r))
       && (!f.q || shoda(f.q, c.title, c.winv, c.authority, c.wico, ...c.b.map((b) => b.n + " " + b.i))));
   };
-  DT.firmy = (K) => {
-    const m = new Map();
-    for (const c of K) {
-      const k = DT.klicFirmy(c); if (!k) continue;
-      if (!m.has(k)) m.set(k, { k, n: c.win, ico: c.wico, pocet: 0, objem: 0, pomery: [] });
-      const f = m.get(k); f.pocet++;
-      if (!c.est) { f.objem += c.price || 0; if (c.price && c.value) f.pomery.push(c.price / c.value * 100); }
-    }
-    return [...m.values()].map(({ pomery, ...f }) => ({ ...f, pomer: median(pomery) }));
+  const jeVitez = DT.jeVitez = (x, b) => b.w || Boolean(b.i && (b.i === x.wico || x.wicos?.includes(b.i)));
+  const prumer = (p) => p.length ? p.reduce((a, b) => a + b, 0) / p.length : null, zname = (p) => p.filter((x) => x != null);
+  const odPosledni = (datum) => (a, b) => (datum(b) || "").localeCompare(datum(a) || "");
+  // nabídky s doplněnou naší cenou a s cenou vítěze ze smlouvy, když mezi nabídkami chybí
+  DT.cenyNabidek = (x) => {
+    const cena = x.wcena ?? (x.est ? null : x.price);
+    return x.b.map((b) => b.i === MY && b.c == null && x.my ? { ...b, c: x.my } : (b.w || (b.i && b.i === x.wico)) && b.c == null && cena ? { ...b, c: cena, smluvni: true } : b);
+  };
+  // zdroje uvádějí i odhad 1 Kč nebo odhad za všechny části; mimo polovinu až dvojnásobek rozdíl nic neříká
+  DT.odOdhadu = (c) => { const p = !c.est && c.price && c.value ? c.price / c.value : null; return p >= .5 && p <= 2 ? (p - 1) * 100 : null; };
+  DT.odDruhe = (c) => {
+    const platne = c.b.filter((b) => b.c && !b.v && !b.o), ostatni = platne.filter((b) => !jeVitez(c, b)).map((b) => b.c);
+    const smluvni = c.est ? null : c.price, vitezne = platne.filter((b) => jeVitez(c, b)), cena = vitezne[0]?.c ?? smluvni;
+    // víc nabídek jedné firmy znamená části zakázky, nabídka jinde než smlouva také; pak se ceny porovnat nedají
+    const klice = platne.map((b) => b.i || norm(b.n)), casti = new Set(klice).size < klice.length || vitezne.length > 1, jinde = cena && smluvni && Math.abs(cena / smluvni - 1) > .15;
+    const p = platne.length > 1 && ostatni.length && cena && !casti && !jinde ? cena / Math.min(...ostatni) : null;
+    return p >= .5 && p <= 2 ? (p - 1) * 100 : null;
+  };
+  const souhrn = (zakazky) => {
+    const r = zname(zakazky.map(DT.odOdhadu));
+    return { pocet: zakazky.length, objem: zakazky.reduce((a, c) => a + (c.est ? 0 : c.price || 0), 0), rozdil: prumer(r), zCen: r.length, zakazky: [...zakazky].sort(odPosledni((c) => c.awarded)) };
+  };
+  DT.vitezove = (K) => [...Map.groupBy(K.filter(DT.klicFirmy), DT.klicFirmy)].map(([k, a]) => ({ k, n: a[0].win, ico: a[0].wico, ...souhrn(a) }));
+  // vše o jedné firmě, i když nikdy nevyhrála nebo se s námi nepotkala
+  DT.firma = (k, S, K) => {
+    const s = S.find((f) => f.k === k) ?? null, moje = K.filter((c) => DT.klicFirmy(c) === k || c.wicos?.includes(k)), ico = /^\d{6,8}$/.test(k) ? k : "";
+    const n = s?.n ?? moje.find((c) => DT.klicFirmy(c) === k)?.win ?? K.flatMap((c) => c.b).find((b) => b.i === k)?.n ?? (/^\d+$/.test(k) ? "IČO " + k : k);
+    return { k, n, ico, s, ...souhrn(moje) };
   };
 
   // ── naše účasti ──
@@ -52,13 +69,24 @@
     return c && n > 0 ? (mil ? n * 1e6 : n) : null;
   };
   DT.odstup = (u) => u.res === "prohra" && u.my && u.wcena ? (u.my / u.wcena - 1) * 100 : null;
-  DT.souperi = (U) => {
-    const m = new Map();
-    for (const u of U) for (const b of u.b) if (b.i && b.i !== MY) {
-      const f = m.get(b.i) ?? { ico: b.i, n: b.n, spolu: 0, vyhry: 0, rozdily: [] }; f.spolu++; if (u.wico === b.i) f.vyhry++; m.set(b.i, f);
-      if (b.c && u.my && !b.v && !b.o) f.rozdily.push((b.c / u.my - 1) * 100);
+  // firma bez IČO se pozná podle stejného jména jinde v datech, jinak se vede pod jménem
+  DT.souperi = (U, K = []) => {
+    const ica = new Map(), m = new Map(), klic = (b) => b.i || ica.get(norm(b.n)) || b.n;
+    for (const x of [...K, ...U]) for (const b of [...x.b, { n: x.win, i: x.wico }]) if (b.i && b.n) ica.set(norm(b.n), b.i);
+    for (const u of U) {
+      const b = DT.cenyNabidek(u), my = u.my ?? (u.res === "vyhra" ? u.wcena : null), vitez = u.wico || ica.get(norm(u.win)) || u.win, nase = u.b.find((x) => x.i === MY), mimo = Boolean(nase?.v || nase?.o), videne = new Set([MY, "Neuvedený účastník"]);
+      if (u.win && !b.some((x) => jeVitez(u, x) || klic(x) === vitez)) b.push({ i: u.wico, n: u.win, c: u.wcena, w: true });
+      for (const x of b) {
+        const k = klic(x); if (videne.has(k)) continue; videne.add(k);
+        const ven = x.v || x.o, w = jeVitez(u, x) || Boolean(u.win) && k === vitez;
+        const f = m.get(k) ?? { k, ico: k === x.n ? "" : k, n: x.n, vyhry: 0, rizeni: [] }; m.set(k, f); if (w) f.vyhry++;
+        f.rizeni.push({ u, w, c: x.c, my, rozdil: !ven && !mimo && x.c && my ? (x.c / my - 1) * 100 : null, proc: x.o ? "odstoupila" : x.v ? "vyloučena" : !x.c ? "její cenu neznáme" : mimo ? "naše nabídka byla vyřazena" : !my ? "naši cenu neznáme" : "" });
+      }
     }
-    return [...m.values()].map(({ rozdily, ...f }) => ({ ...f, rozdil: median(rozdily), zCen: rozdily.length })).sort((a, b) => b.spolu - a.spolu || b.vyhry - a.vyhry);
+    return [...m.values()].map((f) => {
+      const r = zname(f.rizeni.map((x) => x.rozdil));
+      return { ...f, spolu: f.rizeni.length, rozdil: prumer(r), zCen: r.length, rizeni: f.rizeni.sort(odPosledni((x) => x.u.datum)) };
+    }).sort((a, b) => b.spolu - a.spolu || b.vyhry - a.vyhry);
   };
   /* Nabídky zadané ručně se spojí s veřejným výsledkem: podle čísla, jinak podle zadavatele a názvu.
      Samotný název stačí jen u záznamu zadaného až po podání, jinak by výsledkem byla starší zakázka. */
@@ -84,18 +112,13 @@
     return { U: [...out.values()], hotove };
   };
 
-  // ── přehled ──
-  DT.prehled = ({ T, K, U, stavy, dnes }) => {
-    const aktivni = DT.filtrZ(DT.zalozka(T, stavy, "otevrene", dnes), { km: "50" }, dnes), poLhute = (a, b) => a.deadline.localeCompare(b.deadline);
-    const roz = U.filter((u) => u.res !== "ceka"), odstupy = U.filter((u) => DT.odstup(u) != null).sort((a, b) => DT.odstup(b) - DT.odstup(a));
-    const trh = DT.filtrK(K, DT.TRH, dnes), od = DT.posunDny(dnes, -14), pomery = trh.filter((c) => c.value).map((c) => c.price / c.value * 100);
+  // ── naše výsledky v pruhu nad Konkurencí ──
+  DT.vysledky = ({ U, K, dnes }) => {
+    const roz = U.filter((u) => u.res === "vyhra" || u.res === "prohra"), odstupy = zname(U.map(DT.odstup)), pomery = zname(DT.filtrK(K, DT.TRH, dnes).map(DT.odOdhadu));
     return {
-      aktivni, do7: DT.filtrZ(aktivni, { lhuta: "7" }, dnes).sort(poLhute), bezLhuty: aktivni.filter((t) => !t.deadline).length, nejblizsi: aktivni.filter((t) => t.deadline).sort(poLhute),
       roky: [...new Set(roz.map((u) => u.datum.slice(0, 4)))].filter(Boolean).sort().map((rok) => { const a = roz.filter((u) => u.datum.startsWith(rok)); return { rok, v: a.filter((u) => u.res === "vyhra").length, n: a.length }; }),
-      odstupy, medianOdstup: odstupy.length >= 5 ? median(odstupy.map(DT.odstup)) : null, proher: roz.filter((u) => u.res === "prohra").length, sRozpoctem: DT.filtrU(U, { res: "prohra", rozpocet: true }).length, souperi: DT.souperi(U),
-      trh, firmy: DT.firmy(trh).sort((a, b) => b.objem - a.objem), pomer: median(pomery), pomerZ: pomery.length,
-lhuty: DT.LHUTY.map(([k, n]) => ({ k, nazev: n, n: DT.filtrZ(aktivni, { lhuta: k }, dnes).length })),
-      zmeny: aktivni.flatMap((t) => t.zmeny.filter((z) => z.date >= od).map((z) => ({ t, z }))).sort((a, b) => b.z.date.localeCompare(a.z.date)),
+      odstup: odstupy.length >= 5 ? median(odstupy) : null, zOdstupu: odstupy.length, proher: roz.filter((u) => u.res === "prohra").length,
+      pomer: pomery.length ? 100 + median(pomery) : null, zPomeru: pomery.length,
     };
   };
 })(globalThis.DT ??= {});

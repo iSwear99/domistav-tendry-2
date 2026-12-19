@@ -1,8 +1,8 @@
 "use strict";
 ((DT) => {
   const { esc, dat, cs, kc, mil, pct, adresa, fakt, $ } = DT;
-  const RES = { vyhra: ["Vyhráno", "plny"], prohra: ["Nevyhráno", ""], ceka: ["Výsledek nezveřejněn", ""] };
-  const ZAL = [["", "Vše"], ["vyhra", "Vyhráno"], ["prohra", "Nevyhráno"], ["ceka", "Čeká na výsledek"]];
+  const RES = { vyhra: ["Vyhráno", "plny"], prohra: ["Nevyhráno", ""], ceka: ["Výsledek nezveřejněn", ""], zruseno: ["Řízení zrušeno", ""] };
+  const ZAL = [["", "Vše"], ["vyhra", "Vyhráno"], ["prohra", "Nevyhráno"], ["ceka", "Čeká na výsledek"], ["zruseno", "Zrušeno"]];
   let tab = "", vybrana = null;
   const vyber = (res) => DT.filtrU(DT.stav.U, { q: $("uq").value.trim(), rok: $("uro").value, rozpocet: $("udo").value, res });
 
@@ -11,7 +11,7 @@
     return DT.radek("ru", adresa("ucasti", u.id), u.id === vybrana, [
       `<span>${dat(u.datum) || DT.nic("neznámo")}</span>`,
       `<span style="min-width:0"><b class="o">${esc(u.title)}</b><small class="o"><span class="st ${tr}">${n}</span>${[u.res === "prohra" && u.win && "vítěz " + esc(u.win), o != null && "my " + pct(o), u.pr.some((p) => p.r) && '<b class="roz">rozpočet</b>', u.rucne && "zadáno ručně"].filter(Boolean).join(", ")}</small></span>`,
-      `<span class="p num">${u.wcena ? mil(u.wcena) : DT.nic(u.res === "ceka" ? "čeká" : "neuvedena")}</span>`, `<span class="p num">${DT.poctyNabidek(u)}</span>`,
+      `<span class="p num">${u.wcena ? mil(u.wcena) : DT.nic(u.res === "ceka" ? "čeká" : u.res === "zruseno" ? "zrušeno" : "neuvedena")}</span>`, `<span class="p num">${DT.poctyNabidek(u)}</span>`,
     ]);
   }
 

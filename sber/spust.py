@@ -10,16 +10,20 @@ Spuštění: python -X utf8 sber/spust.py [--minut 40]
 import argparse, collections, datetime as dt, json, os, re, sys, threading, time, traceback, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import parovani, poloha, registr, zdroje
-from sit import Sit, web
+import parovani, poloha, registr, ucasti, zdroje
+from sit import TEMPO, Sit, web
 
 KOREN = Path(__file__).resolve().parent.parent
 ZDROJ = "https://iswear99.github.io/domistav-tendry/data/"
 SOUBORY = ("tenders", "competition", "ucasti", "smlouvy", "ai_filter", "changes", "dokumenty", "meta")
-KROKY = ("aktivni", "okruh", "vypisy_registru", "dohledej")
+KROKY = ("aktivni", "okruh", "ucasti", "vypisy_registru", "dohledej")
+LET_ZPET, POKUSU, NEJVIC_POMALYCH, HLEDANI = 4, 5, 20, 45      # naše účasti: kolik uzavřených let zpět, kolik pokusů o vadný profil, kolik zadavatelů na portálu s dlouhými pauzami a kolik minut nejvýš (a nejvýš 30 % běhu)
+REJSTRIKY = ("https://zakazky.cenakhk.cz/profile_index.html", "https://zakazky.pardubickykraj.cz/profile_index.html")      # portály, kde má každá organizace kraje vlastní profil
 VERZE_VYPISU = 2      # 2: zadavatel smlouvy soupeře je ten, kdo ji zveřejnil (při změně čtení se výpisy přečtou znovu)
 DILEK = 360      # po kolika sekundách se práce znovu rozdělí a uloží
 BEZ_SOUBORU = ("nen.nipez.cz", "tenderarena.cz")      # dokumenty čtení roboty nedovolují
+# písemné zprávy z Tender areny, které roboti číst nesmějí; přepsané ručně z veřejných profilů
+RUCNI = json.loads((Path(__file__).parent / "rucni.json").read_text(encoding="utf-8"))
 den = lambda s: dt.date.fromisoformat(s[:10])
 stari = lambda dnes, kdy: (den(dnes) - den(kdy)).days if kdy else 9999
 
@@ -98,12 +102,27 @@ class Beh:
     def __init__(self, data, stav, sit, dnes, minut, uloz, dilek=DILEK, vypisy=None, stahni=None, polozky=None):
         self.d, self.sit, self.dnes, self.uloz = data, sit, dnes, uloz
         self.konec, self.dilek, self.zkuseno = time.monotonic() + minut * 60, dilek, set()
-        self.s = {k: stav.get(k) or {} for k in ("zakazky", "aktivni", "profily", "nen", "nen_nic", "soubory", "stranky", "ares")}
-        self.vypisy, self.stahni = {} if vypisy is None else vypisy, stahni
-        self.vitezove = {i for k in poradi(data) for i in vitezove(k)}
-        self.firmy, self.smlouvy_souperu = souperi(data), []
-        self.polozky, self.nase = {} if polozky is None else polozky, {x["id"] for x in data["ucasti"]["ucasti"].values()}
-        self.zamek, self.k, self.pocty, self.mimo = threading.Lock(), poradi(data), collections.Counter(), stav.get("mimo") or []
+        self.s = {k: stav.get(k) or {} for k in ("zakazky", "aktivni", "profily", "nen", "nen_nic", "soubory", "stranky", "ares", "hledano", "nove")}
+        self.vypisy, self.stahni, self.polozky, self.smlouvy_souperu = {} if vypisy is None else vypisy, stahni, {} if polozky is None else polozky, []
+        self.zamek, self.pocty, self.mimo, self.puvodni = threading.Lock(), collections.Counter(), stav.get("mimo") or [], list(data["ucasti"]["ucasti"].values())
+        self.minut = minut
+        self.zarad()
+
+    def zarad(self):
+        """Dohledané účasti přidá k původním, aby se u nich hledaly ceny a smlouvy stejně jako u ostatních."""
+        U = self.d["ucasti"]["ucasti"]
+        self.pridane = []
+        for u in sorted(self.s["nove"].values(), key=lambda u: not u["deadline"]):      # starší výpis lhůtu nemá, úplnější záznam má přednost
+            if not ucasti.je_znama(u, [*self.puvodni, *self.pridane]):
+                self.pridane.append(u)
+        for u in self.pridane:
+            U[u["id"]] = u
+        self.k, self.nase, self.firmy = poradi(self.d), {x["id"] for x in U.values()}, souperi(self.d)
+        self.vitezove = {i for k in self.k for i in vitezove(k)}
+        for k in self.k:
+            for i in [k["id"], *(k.get("slouceno") or [])]:
+                if (x := RUCNI.get(i)) and x.get("ceny"):
+                    self.o(k).update(cz="písemná zpráva", cu=x["cu"], ceny=[dict(n=c[0], i=c[1], c=c[2], **({"w": True} if "w" in c[3:4] else {}), **({"v": True} if "v" in c[3:4] else {}), **({"o": True} if "o" in c[3:4] else {}), **({"d": c[4]} if c[4:] else {})) for c in x["ceny"]])
 
     def o(self, k):
         return self.s["zakazky"].setdefault(k["id"], {})
@@ -137,6 +156,70 @@ class Beh:
                 return
             self.po_webech(prace)
             print(dt.datetime.now().strftime("%H:%M"), "zbývá", len(prace), dict(self.pocty), flush=True)
+
+    # ── naše účasti, které původní data nemají ──
+    def ucasti(self):
+        """Profily zadavatelů z okolí po letech zpět. Uzavřený rok se čte jednou, poslední rok vždy po měsíci."""
+        konec, self.konec = self.konec, min(self.konec, time.monotonic() + min(HLEDANI, self.minut * .3) * 60)
+        poradi_p = collections.Counter()
+        for x, vaha in [*((u, 10000) for u in self.d["ucasti"]["ucasti"].values()), *((x, 1) for x in [*self.d["competition"], *self.d["tenders"]] if (x.get("dist_km") if x.get("dist_km") is not None else 999) <= 50)]:
+            for u in (x.get("url"), x.get("authority_profile"), x.get("profile_url")):
+                if p := parovani.profil_z(u):
+                    poradi_p[p.replace("http://", "https://")] += vaha
+        self.po_webech([(r, None, self._rejstrik) for r in REJSTRIKY if stari(self.dnes, (self.s["hledano"].get(r) or {}).get("kdy")) >= 30])
+        for r in REJSTRIKY:
+            for p in (self.s["hledano"].get(r) or {}).get("p", []):
+                poradi_p[p] += 5000
+        rok, pocet, vybrane = int(self.dnes[:4]), collections.Counter(), []
+        for p, _ in poradi_p.most_common():      # stovky malých obcí na pomalém portálu by braly hodiny
+            w = web(p); pocet[w] += 1
+            if w not in TEMPO or pocet[w] <= NEJVIC_POMALYCH:
+                vybrane.append(p)
+        while time.monotonic() < self.konec:
+            prace = []
+            for p in vybrane:
+                h = self.s["hledano"].get(p) or {}
+                okna = [(f"{(den(self.dnes) - dt.timedelta(days=360)):%d%m%Y}", f"{den(self.dnes):%d%m%Y}", None)] if stari(self.dnes, h.get("kdy")) >= 30 else []
+                okna = [o for o in okna if h.get("n", {}).get("", 0) < POKUSU]
+                okna += [(f"0101{r}", f"3112{r}", r) for r in range(rok - 1, rok - LET_ZPET - 1, -1) if r not in h.get("r", []) and h.get("n", {}).get(str(r), 0) < POKUSU]
+                prace += [(f"{p}/XMLdataVZ?od={a}&do={b}", (p, r), self._nase) for a, b, r in okna]
+            prace = [x for x in prace if ("_nase", x[0]) not in self.zkuseno and not self.sit.mrtvy(x[0])]
+            if not prace:
+                break
+            self.po_webech(prace)
+            print(dt.datetime.now().strftime("%H:%M"), "profily k prohledání", len(prace), dict(self.pocty), flush=True)
+        self.konec = konec
+        self.zarad()
+
+    def _rejstrik(self, r, _):
+        p, strana, posledni = [], 1, 1
+        while strana <= min(posledni, 40):
+            b = self.sit.get(f"{r}?page={strana}")
+            if b is None and not self.sit.neni(f"{r}?page={strana}"):
+                return
+            h = (b or b"").decode("utf-8", "replace")
+            posledni = max([posledni, *map(int, re.findall(r"profile_index\.html\?page=(\d+)", h))])
+            p += re.findall(r"profile_display_\d+\.html", h); strana += 1
+        self.s["hledano"][r] = dict(kdy=self.dnes, p=[urllib.parse.urljoin(r, x) for x in dict.fromkeys(p)])
+
+    def _nase(self, u, x):
+        (p, rok), b = x, self.sit.get(u)
+        if b is None and self.sit.neni(u) or b and "nemá vyplněn evidenční číslo profilu".encode() in b:
+            b = b"<profil/>"      # profil už neexistuje, nebo výpis vůbec neumí
+        h = self.s["hledano"].setdefault(p, {})
+        if b is None or (z := ucasti.z_profilu(b, p)) is None:
+            if not self.sit.odmitl(u):      # vadný profil se zkusí ještě v několika bězích, pak už neubírá čas ostatním
+                n = h.setdefault("n", {}); n[str(rok or "")] = n.get(str(rok or ""), 0) + 1
+            return
+        if rok:
+            h["r"] = sorted({*h.get("r", []), rok})
+        else:
+            h["kdy"] = self.dnes
+        self.pocty["obdobi"] += 1
+        for q in z:
+            if max(q["deadline"] or "", q["awarded"], q["published"])[:4] >= str(int(self.dnes[:4]) - LET_ZPET - 1):
+                if q["id"] not in self.s["nove"] or not rok:
+                    self.s["nove"][q["id"]] = q; self.pocty["nase ucasti"] += 1
 
     # ── 1. profily zadavatelů ──
     def profily(self):
@@ -388,9 +471,8 @@ class Beh:
 
     def pro_web(self):
         Z, podle = {}, {k["id"]: k for k in self.k}
-        for i, o in self.s["zakazky"].items():
-            if i not in podle:
-                continue
+        for i in podle:
+            o = self.s["zakazky"].get(i) or {}
             x = {k: o[k] for k in ("ceny", "cz", "cu", "dod") if o.get(k)}
             r, nejista = self.registr_z(podle[i], True)
             if r:
@@ -399,9 +481,11 @@ class Beh:
                 x["low"] = 1   # smlouva dohledaná jen podle firmy a data: web upozorní
             if p := self.prilohy(o, vitezove(podle[i])):
                 x["pr"] = p
+            if v := next((RUCNI[j]["res"] for j in [i, *(podle[i].get("slouceno") or [])] if RUCNI.get(j, {}).get("res")), None):
+                x["res"] = v
             if x:
                 Z[i] = x
-        return dict(meta=dict(kdy=self.dnes), zakazky=Z, aktivni=self.s["aktivni"], mimo=self.mimo)
+        return dict(meta=dict(kdy=self.dnes), zakazky=Z, aktivni=self.s["aktivni"], mimo=self.mimo, ucasti=self.pridane)
 
 
 NEZAJIMA = re.compile(r"harmonogram|pojist|plna moc|\bgdpr\b|obchodni podminky|vykres|bankovni zaruka|\bvop\b")

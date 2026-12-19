@@ -8,6 +8,7 @@ class FalesnaSit:
     def __init__(self, strany): self.strany, self.volano, self.vypadek = strany, [], not strany
     def mrtvy(self, u): return False
     def odmitl(self, u): return self.vypadek
+    def neni(self, u): return not self.vypadek
     def get(self, u):
         self.volano.append(u)
         return next((b for k, b in self.strany.items() if k in u), None)

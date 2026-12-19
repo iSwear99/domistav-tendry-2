@@ -11,6 +11,10 @@ class Odmitnuto(Exception):
     """Web dotazy odmítá (429, 403) nebo neodpovídá."""
 
 
+class ChybaServeru(Exception):
+    """Vadná jediná stránka (500, 502): web odpovídá dál, ale o obsahu to nic neříká."""
+
+
 def web(u):
     return urllib.parse.urlsplit(u).netloc.lower().removeprefix("www.")
 
@@ -24,6 +28,8 @@ def otevri(u):
     except urllib.error.HTTPError as e:
         if e.code in (403, 429, 503):
             raise Odmitnuto(str(e.code))
+        if e.code >= 500:
+            raise ChybaServeru(str(e.code))
         return None
     except (OSError, ValueError) as e:
         raise Odmitnuto(type(e).__name__)
@@ -32,7 +38,7 @@ def otevri(u):
 class Sit:
     def __init__(self, otevri=otevri, hodiny=time.monotonic, spi=time.sleep):
         self.otevri, self.hodiny, self.spi = otevri, hodiny, spi
-        self.naposled, self.chyby, self.zamky, self.zamek = {}, {}, {}, threading.Lock()
+        self.naposled, self.chyby, self.zamky, self.zamek, self.vadne = {}, {}, {}, threading.Lock(), set()
 
     def mrtvy(self, u):
         return self.chyby.get(web(u), 0) >= 3
@@ -40,6 +46,10 @@ class Sit:
     def odmitl(self, u):
         """Poslední dotaz na web skončil odmítnutím nebo výpadkem, ne odpovědí, že stránka neexistuje."""
         return self.chyby.get(web(u), 0) > 0
+
+    def neni(self, u):
+        """Web odpověděl, že stránka neexistuje. Výpadek ani chyba serveru to neznamená."""
+        return not self.odmitl(u) and u not in self.vadne
 
     def get(self, u):
         """Obsah, nebo None. Po třech odmítnutích za sebou dá web do konce běhu pokoj."""
@@ -57,7 +67,12 @@ class Sit:
             try:
                 b = self.otevri(u)
                 self.chyby[w] = 0
+                self.vadne.discard(u)
                 return b
+            except ChybaServeru:
+                self.chyby[w] = 0
+                self.vadne.add(u)
+                return None
             except Odmitnuto:
                 self.chyby[w] = self.chyby.get(w, 0) + 1
                 return None

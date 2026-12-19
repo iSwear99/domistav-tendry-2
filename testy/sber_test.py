@@ -1,5 +1,5 @@
 """Testy sběrače. Spuštění: python -X utf8 -B -m unittest discover -s testy -p "*_test.py" """
-import io, sys, unittest, zipfile
+import io, sys, unittest, unittest.mock, zipfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "sber"))
 import parovani, poloha, sit, zdroje
@@ -131,6 +131,11 @@ class Sit(unittest.TestCase):
         for i in range(5): self.assertIsNone(s.get(f"https://tenderarena.cz/{i}"))
         self.assertEqual(len(volani), 3)                       # po třetím odmítnutí web do konce běhu nechá být
         self.assertTrue(all(d >= 10 for d in spanek))
+    def test_neexistujici_stranka_neni_chyba_serveru(self):
+        import urllib.error
+        for kod, neni in ((404, True), (410, True), (500, False), (502, False)):
+            with self.subTest(kod), unittest.mock.patch("urllib.request.urlopen", side_effect=urllib.error.HTTPError("u", kod, "", {}, None)):
+                s = sit.Sit(spi=lambda _: None); self.assertIsNone(s.get("https://a.cz/x")); self.assertEqual(s.neni("https://a.cz/x"), neni)
     def test_jen_http(self):
         self.assertIsNone(sit.Sit(otevri=lambda u: b"x").get("file:///C:/tajne.txt"))
 
