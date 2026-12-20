@@ -37,7 +37,7 @@
     return t.hn ? "<small>hodnotu <br>nezveřejnili</small>" : "<small>hodnota <br>neuvedena</small>";
   };
   const hodnotaDetailu = (t) => {
-    if (t.value) return [kc(t.value), t.hz ? (t.hu ? DT.ven(t.hu, PUVOD[t.hz]) : PUVOD[t.hz] ?? "") : ""];
+    if (t.value) return [kc(t.value), t.hz ? (t.hu ? `<a href="${esc(t.hu)}" target="_blank" rel="noopener noreferrer">${PUVOD[t.hz]}</a>` : PUVOD[t.hz] ?? "") : ""];
     if (t.hmax) return ["nejvýš " + kc(t.hmax), "Nejvyšší přípustná nabídková cena podle zadávací dokumentace, hodnotu zadavatel neuvádí"];
     if (t.hmin) return ["od " + mil(t.hmin) + " Kč", "Náš odhad: jistota smí být ze zákona nejvýš 2 % hodnoty"];
     if (t.hlim) return ["", `Zadavatel ji neuvádí. Zakázka malého rozsahu smí mít nejvýš ${DT.cs(t.hlim / 1e6, 0)} mil. Kč`];
