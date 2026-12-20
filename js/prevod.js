@@ -48,6 +48,12 @@
     const links = raw.smlouvy?.links ?? {}, prilohy = raw.smlouvy?.prilohy ?? {};
     const aktivni = dopl?.aktivni ?? {}, zak = dopl?.zakazky ?? {}, mimo = new Set(dopl?.mimo ?? []);
 
+    // hodnotu drží jen zveřejněný údaj; nejvyšší cena, odhad z jistoty a zákonný strop se vedou zvlášť
+    const hodnota = (t, o) => {
+      const h = o?.h ?? {}, v = cislo(t.value) || cislo(o?.value) || cislo(h.v) || null, hmax = v ? null : cislo(h.max) || null, hmin = v || hmax ? null : cislo(h.min) || null;
+      const hlim = v || hmax || hmin || t.kind !== "VZMR" ? null : !t.cpv?.length || t.cpv.some((c) => String(c).startsWith("45")) ? 9e6 : 3e6;
+      return { value: v, hz: !v || cislo(t.value) ? "" : cislo(o?.value) ? "stranka" : h.z ?? "", hu: v && cislo(t.value) ? "" : DT.url(h.u), hmax, hmin, hlim, hn: Boolean(!v && !hmax && !hmin && o?.hn), odhad: v ?? hmax ?? hmin ?? hlim };
+    };
     const T = (raw.tenders ?? []).map((t) => {
       const o = aktivni[t.id], url = DT.url(t.url), lhuta = t.deadline || null;
       // stránka zakázky platí, jen dokud zdroj od jejího čtení lhůtu nezměnil; dřív lhůtu nikdy neposune
@@ -55,7 +61,7 @@
       const neznama = o && ("km_spor" in o || !o.misto || o.misto_zdroj === "kraj ze zdroje");
       return {
         id: t.id, title: t.title || "Název neuveden", authority: t.authority || "Zadavatel neuveden", aico: t.authority_ico || "", kind: t.kind || "",
-        value: cislo(t.value) || cislo(o?.value) || null, hs: !t.value && Boolean(o?.value), km: o && "km" in o ? o.km : neznama ? null : cislo(t.dist_km), far: Boolean(o?.daleko),
+        ...hodnota(t, o), km: o && "km" in o ? o.km : neznama ? null : cislo(t.dist_km), far: Boolean(o?.daleko),
         misto: o?.misto || "", mz: o?.misto_zdroj || "", proh: t.site_visit || o?.prohlidka || "", published: t.published || "",
         deadline: nova ? o.lhuta : lhuta, lhp: nova && lhuta ? lhuta : "", url, jenProfil: DT.jenProfil(url), place: t.place || "", predmet: t.predmet || "",
         cpv: (t.cpv ?? []).slice(0, 6), ai: ai[t.id]?.verdikt ?? "", duvod: ai[t.id]?.duvod ?? "", doc: DT.url(zd[t.id]?.doc_url),

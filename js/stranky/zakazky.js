@@ -27,6 +27,23 @@
   };
   const tlacitka = (t, st) => Object.entries(IKONY).map(([k, [n, cesta]]) => `<button class="ik" data-do="${st === k ? "nove" : k}" data-id="${esc(t.id)}" aria-pressed="${st === k}" aria-label="${n}: ${esc(t.title)}" title="${st === k ? "Vrátit k posouzení" : n}"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">${cesta}</svg></button>`).join("");
 
+  const PUVOD = { stranka: "ze stránky zakázky", registr: "z registru veřejných zakázek", ted: "z evropského věstníku TED", nen: "z NEN", dokumentace: "ze zadávací dokumentace" };
+  const hodnotaRadku = (t) => {
+    const dve = (b, m) => `<b>${b}</b><small>${m}</small>`;
+    if (t.value) return dve(DT.cs(t.value, 0), "Kč bez DPH");
+    if (t.hmax) return dve("do " + mil(t.hmax), "nejvyšší cena");
+    if (t.hmin) return dve("od " + mil(t.hmin), "odhad z jistoty");
+    if (t.hlim) return `<small>neuvedena, <br>limit ${DT.cs(t.hlim / 1e6, 0)} mil.</small>`;
+    return t.hn ? "<small>hodnotu <br>nezveřejnili</small>" : "<small>hodnota <br>neuvedena</small>";
+  };
+  const hodnotaDetailu = (t) => {
+    if (t.value) return [kc(t.value), t.hz ? (t.hu ? DT.ven(t.hu, PUVOD[t.hz]) : PUVOD[t.hz] ?? "") : ""];
+    if (t.hmax) return ["nejvýš " + kc(t.hmax), "Nejvyšší přípustná nabídková cena podle zadávací dokumentace, hodnotu zadavatel neuvádí"];
+    if (t.hmin) return ["od " + mil(t.hmin) + " Kč", "Náš odhad: jistota smí být ze zákona nejvýš 2 % hodnoty"];
+    if (t.hlim) return ["", `Zadavatel ji neuvádí. Zakázka malého rozsahu smí mít nejvýš ${DT.cs(t.hlim / 1e6, 0)} mil. Kč`];
+    return ["", t.hn ? "Zadavatel v registru uvedl, že ji nezveřejní" : ""];
+  };
+
   function radek(t) {
     const { dnes, stavy } = DT.stav, zmena = t.lhp || t.zmeny.some((z) => z.date >= DT.posunDny(dnes, -7)), sel = t.id === vybrana;
     const misto = [esc(t.misto), t.km != null ? `~${t.km} km` : t.far ? "mimo okruh" : ""].filter(Boolean).join(" ");
@@ -34,7 +51,7 @@
     const stitky = [t.kind && st(t.kind === "VZ" ? "plny" : "modry", t.kind === "VZ" ? "VZ" : "malý rozsah"), misto ? st(t.km != null ? "plny" : "", misto) : st("", "poloha neurčena"),
       t.proh && dnu(t.proh, dnes) >= 0 && st("pozor", "prohlídka " + dat(t.proh)), ...t.cpv.slice(0, 2).map((c) => st("cpv", "CPV " + esc(c)))].filter(Boolean).join("");
     return `<div class="z zr${sel ? " sel" : ""}"><div class="hlava"><h2><a href="${esc(adresa("zakazky", t.id))}"${sel ? ' aria-current="true"' : ""}>${esc(t.title)}</a>${t.published >= DT.posunDny(dnes, -2) ? '<span class="nove">nové</span>' : ""}${zmena ? '<span class="nove zm">změna</span>' : ""}</h2><p>${esc(t.authority)}</p><div class="stitky">${stitky}</div></div>
-      <span class="hodnota num">${t.value ? `<b>${DT.cs(t.value, 0)}</b><small>Kč bez DPH</small>` : "<small>hodnota <br>neuvedena</small>"}</span>${DT.ramecek(t, dnes)}<span class="rakce">${tlacitka(t, stavy.get(t.id).stav)}</span></div>`;
+      <span class="hodnota num">${hodnotaRadku(t)}</span>${DT.ramecek(t, dnes)}<span class="rakce">${tlacitka(t, stavy.get(t.id).stav)}</span></div>`;
   }
 
   function detail(t) {
@@ -45,7 +62,7 @@
     const uProhl = t.proh ? [cas(t.proh) && "v " + cas(t.proh), dnu(t.proh, dnes) < 0 ? "už proběhla" : ""].filter(Boolean).join(", ") : "";
     const druh = t.kind === "VZ" ? "Zákonná zakázka" : t.kind ? "Zakázka malého rozsahu" : "";
     return `${DT.zpet}<h2>${esc(t.title)}</h2><p class="kdo">${esc(t.authority)}</p>
-      <div class="fakta ctyri">${fakt("Lhůta pro nabídky", dat(t.deadline), uLhuty)}${fakt("Předpokládaná hodnota bez DPH", t.value && kc(t.value), t.hs ? "ze stránky zakázky" : "")}${fakt("Místo", esc(t.misto) || (t.km != null ? t.km + " km" : ""), uMista || (t.km != null ? "od Hradce Králové" : ""))}${fakt("Prohlídka místa", dat(t.proh), uProhl)}</div>
+      <div class="fakta ctyri">${fakt("Lhůta pro nabídky", dat(t.deadline), uLhuty)}${fakt("Předpokládaná hodnota bez DPH", ...hodnotaDetailu(t))}${fakt("Místo", esc(t.misto) || (t.km != null ? t.km + " km" : ""), uMista || (t.km != null ? "od Hradce Králové" : ""))}${fakt("Prohlídka místa", dat(t.proh), uProhl)}</div>
       ${kota}${s.stav === "podano" ? `<div class="pole cena"><label for="nasecena">Naše cena v Kč bez DPH (nepovinné)</label><input id="nasecena" inputmode="numeric" autocomplete="off" value="${s.rozhodnuti.cena ? DT.cs(s.rozhodnuti.cena, 0) : ""}"></div>` : ""}
       ${s.drive ? `<p class="pozn" style="margin:0 0 18px">Zakázku stejného názvu ${MINULY[s.drive.stav]} ${dat(new Date(s.drive.ts).toISOString())}. Tahle je vypsaná znovu.</p>` : ""}
       <div class="odk">${DT.tlZdroj(t)}${DT.ven(t.doc, "Zadávací dokumentace")}</div>${DT.poznZdroj(t)}

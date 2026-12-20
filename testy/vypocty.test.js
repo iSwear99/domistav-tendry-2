@@ -1,7 +1,7 @@
 const { test } = require("node:test"), { deepEqual: eq, ok } = require("node:assert/strict");
 for (const f of ["format", "prevod", "stav", "vypocty"]) require(`../js/${f}.js`);
 const DT = globalThis.DT, D = "2026-12-17", ids = (a) => a.map((x) => x.id);
-const t = (id, x = {}) => ({ id, title: "Zakázka " + id, authority: "Obec", aico: "9", kind: "VZ", value: null, km: 10, far: false, misto: "", published: "2026-12-01", deadline: "2026-12-30", ai: "", zmeny: [], lhp: "", expired: false, ...x });
+const t = (id, x = {}) => ({ id, title: "Zakázka " + id, authority: "Obec", aico: "9", kind: "VZ", value: null, odhad: x.value ?? null, km: 10, far: false, misto: "", published: "2026-12-01", deadline: "2026-12-30", ai: "", zmeny: [], lhp: "", expired: false, ...x });
 const k = (id, x = {}) => ({ id, title: "Stavba " + id, authority: "Obec", aico: "8", win: "Alfa", wico: "1", winv: "Alfa", value: null, price: 1e7, km: 10, awarded: "2026-11-05", est: false, b: [], pr: [], ceny: 0, slouceno: [], ...x });
 const u = (id, x = {}) => ({ id, title: "Řízení " + id, authority: "Obec", aico: "7", win: "", wico: "", value: null, published: "", deadline: null, slouceno: [], b: [], pr: [], res: "ceka", my: null, wcena: null, datum: "2026-05-01", doc: "", rucne: false, ...x });
 const r = (stav, x = {}) => ({ stav, ts: Date.parse("2026-12-10"), cena: null, otisk: DT.otisk(x.t ?? {}), ...x });
@@ -16,7 +16,8 @@ test("záložky a neaktivní zakázky", () => {
 test("filtry zakázek", () => {
   const T = [t("a", { deadline: "2026-12-20", value: 12e6, misto: "Hořice" }), t("b", { deadline: null, km: null }), t("far", { km: null, far: true }), t("c", { km: 60 })], f = (x) => ids(DT.filtrZ(T, { km: "50", ...x }, D));
   eq(f({}), ["a", "b"]); eq(f({ km: "" }), ["a", "b", "far", "c"]); eq(f({ lhuta: "7" }), ["a"]); eq(f({ lhuta: "bez" }), ["b"]); eq(f({ lhuta: "8-14" }), []); eq(f({ lhuta: "0-3" }), ["a"]); eq(f({ lhuta: "1-" }), ["a"]); eq(f({ q: "horice" }), ["a"]);
-  eq(f({ hodnota: "0-20" }), ["a"]); eq(f({ hodnota: "zna" }), ["a"]); eq(f({ hodnota: "100-" }), []); eq(f({ q: "horice obec" }), ["a"]);
+  eq(f({ hodnota: "0-20" }), ["a"]); eq(f({ hodnota: "zna" }), ["a"]); eq(f({ hodnota: "100-" }), []);
+  eq(ids(DT.filtrZ([t("odhad", { value: null, odhad: 5e6 })], { hodnota: "0-20" }, D)), ["odhad"]); eq(DT.filtrZ([t("odhad", { odhad: 5e6 })], { hodnota: "zna" }, D), []); eq(f({ q: "horice obec" }), ["a"]);
 });
 test("odstup", () => { ok(Math.abs(DT.odstup({ res: "prohra", my: 110, wcena: 100 }) - 10) < 1e-9); eq(DT.odstup({ res: "vyhra", my: 100, wcena: 100 }), null); eq(DT.odstup({ res: "prohra", my: null, wcena: 100 }), null); });
 test("ručně podané nabídky se spojí s veřejným výsledkem", () => {

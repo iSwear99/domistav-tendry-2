@@ -18,7 +18,7 @@ test("holé záznamy nespadnou", () => {
 });
 test("doplněné údaje zakázky", () => {
   const [t1, , , t4] = DT.preved(vzorek(), doplnky()).T;
-  eq([t1.value, t1.hs, t1.km, t1.misto, t1.proh], [12e6, true, 43, "Trutnov", "2026-12-19"]);
+  eq([t1.value, t1.hz, t1.km, t1.misto, t1.proh], [12e6, "stranka", 43, "Trutnov", "2026-12-19"]);
   eq([t1.deadline, t1.lhp], ["2026-12-23T10:00", "2026-12-21T10:00:00"]); eq([t4.km, t4.misto], [187, "Dobřany"]);
 });
 test("smlouva jen podle firmy a data je označená i z doplňků", () => {
@@ -63,4 +63,14 @@ test("nabídky: dvojí zápis s daní a bez daně, ceny s DPH, doplněné IČO p
   k.bidders = k.bidders.slice(0, 2); eq(DT.preved(r, null).K[0].b.map((b) => b.c), [1e7, 1.1e7]);
   k.bidders = [{ nazev: "A s.r.o.", ico: "11111111", cena: 1e7, vybran: true }, { nazev: "A s.r.o.", ico: "11111111", cena: 4e6, vybran: true }]; eq(DT.preved(r, null).K[0].b.length, 2);
   r.competition[2].winner = "C s.r.o."; r.competition[2].winner_ico = ""; k.bidders.push({ nazev: "C s.r.o.", ico: "33333333", cena: 1 }); const c = DT.preved(r, null).K[2]; eq([c.wico, c.wicos], ["33333333", ["33333333"]]);
+});
+
+test("hodnota z dalších zdrojů a její původ", () => {
+  const d = (o, t = {}) => { const v = vzorek(), x = doplnky(); Object.assign(v.tenders[0], t); x.aktivni.t1 = { misto: "Trutnov", km: 43, ...o }; return DT.preved(v, x).T[0]; };
+  const a = d({ h: { v: 5e6, z: "ted", u: "https://ted.europa.eu/x" } }); eq([a.value, a.hz, a.hu, a.odhad], [5e6, "ted", "https://ted.europa.eu/x", 5e6]);
+  eq([d({ h: { v: 5e6, z: "ted" } }, { value: 7e6 }).value, d({ h: { v: 5e6, z: "ted" } }, { value: 7e6 }).hz], [7e6, ""]);
+  const m = d({ h: { max: 78e6, z: "dokumentace" }, hn: 1 }); eq([m.value, m.hmax, m.odhad, m.hn], [null, 78e6, 78e6, false]);
+  const j = d({ h: { min: 12e6, z: "jistota" } }); eq([j.value, j.hmin, j.odhad], [null, 12e6, 12e6]);
+  eq([d({ hn: 1 }).hn, d({}).hn, d({}).odhad], [true, false, null]);
+  eq([d({}, { kind: "VZMR" }).hlim, d({}, { kind: "VZMR", cpv: ["71000000-8"] }).hlim, d({}, { kind: "VZMR" }).value], [9e6, 3e6, null]);
 });

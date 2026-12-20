@@ -18,7 +18,7 @@
   DT.filtrZ = (a, f, dnes) => a.filter((t) => {
     const d = dnu(t.deadline, dnes);
     return (!f.q || shoda(f.q, t.title, t.authority, t.misto, t.aico)) && (!f.km || (!t.far && (t.km == null || t.km <= +f.km))) && (!f.druh || t.kind === f.druh) && (!f.ai || t.ai === f.ai)
-      && veLhute(d, f.lhuta) && (!f.hodnota || (f.hodnota === "zna" ? t.value != null : rozsah(t.value, f.hodnota)));
+      && veLhute(d, f.lhuta) && (!f.hodnota || (f.hodnota === "zna" ? t.value != null : rozsah(t.odhad, f.hodnota)));
   });
 
   // ── konkurence ──

@@ -10,17 +10,18 @@ Spuštění: python -X utf8 sber/spust.py [--minut 40]
 import argparse, collections, datetime as dt, json, os, re, sys, threading, time, traceback, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import parovani, poloha, registr, ucasti, zdroje
+import hodnoty, parovani, poloha, registr, ucasti, zdroje
 from sit import TEMPO, Sit, web
 
 KOREN = Path(__file__).resolve().parent.parent
 ZDROJ = "https://iswear99.github.io/domistav-tendry/data/"
 SOUBORY = ("tenders", "competition", "ucasti", "smlouvy", "ai_filter", "changes", "dokumenty", "meta")
-KROKY = ("aktivni", "okruh", "ucasti", "vypisy_registru", "dohledej")
+KROKY = ("aktivni", "hodnoty", "okruh", "ucasti", "vypisy_registru", "dohledej")
 LET_ZPET, POKUSU, NEJVIC_POMALYCH, HLEDANI = 4, 5, 20, 45      # naše účasti: kolik uzavřených let zpět, kolik pokusů o vadný profil, kolik zadavatelů na portálu s dlouhými pauzami a kolik minut nejvýš (a nejvýš 30 % běhu)
 REJSTRIKY = ("https://zakazky.cenakhk.cz/profile_index.html", "https://zakazky.pardubickykraj.cz/profile_index.html")      # portály, kde má každá organizace kraje vlastní profil
 VERZE_VYPISU = 2      # 2: zadavatel smlouvy soupeře je ten, kdo ji zveřejnil (při změně čtení se výpisy přečtou znovu)
 DILEK = 360      # po kolika sekundách se práce znovu rozdělí a uloží
+PROFILY_DOKUMENTU = ("vhodne-uverejneni.cz", "e-zakazky.cz")      # dokumenty zakázky uvádí jen strojový výpis profilu
 BEZ_SOUBORU = ("nen.nipez.cz", "tenderarena.cz")      # dokumenty čtení roboty nedovolují
 # písemné zprávy z Tender areny, které roboti číst nesmějí; přepsané ručně z veřejných profilů
 RUCNI = json.loads((Path(__file__).parent / "rucni.json").read_text(encoding="utf-8"))
@@ -99,10 +100,11 @@ vitezove = lambda k: {parovani.ico8(i) for i in re.split(r"[;,\s]+", k.get("winn
 
 
 class Beh:
-    def __init__(self, data, stav, sit, dnes, minut, uloz, dilek=DILEK, vypisy=None, stahni=None, polozky=None):
+    def __init__(self, data, stav, sit, dnes, minut, uloz, dilek=DILEK, vypisy=None, stahni=None, polozky=None, ted=None, registr_vz=None):
         self.d, self.sit, self.dnes, self.uloz = data, sit, dnes, uloz
         self.konec, self.dilek, self.zkuseno = time.monotonic() + minut * 60, dilek, set()
-        self.s = {k: stav.get(k) or {} for k in ("zakazky", "aktivni", "profily", "nen", "nen_nic", "soubory", "stranky", "ares", "hledano", "nove")}
+        self.s = {k: stav.get(k) or {} for k in ("zakazky", "aktivni", "profily", "nen", "nen_nic", "soubory", "stranky", "ares", "hledano", "nove", "hodnoty")}
+        self.ted, self.registr_vz = ted, {} if registr_vz is None else registr_vz
         self.vypisy, self.stahni, self.polozky, self.smlouvy_souperu = {} if vypisy is None else vypisy, stahni, {} if polozky is None else polozky, []
         self.zamek, self.pocty, self.mimo, self.puvodni = threading.Lock(), collections.Counter(), stav.get("mimo") or [], list(data["ucasti"]["ucasti"].values())
         self.minut = minut
@@ -441,10 +443,10 @@ class Beh:
     def aktivni(self):
         T = [t for t in self.d["tenders"] if not t.get("expired")]
         adr = lambda t: re.sub(r"/profile_display_\d+\.html/(contract_display_)", r"/\1", t.get("url") or "")
-        self.po_webech([(adr(t), t, self._stranka) for t in sorted(T, key=lambda t: self.s["stranky"].get(t["id"], {}).get("kdy") or "") if re.search(r"vhodne-uverejneni\.cz/|contract_display_\d+", adr(t)) and self.s["stranky"].get(t["id"], {}).get("kdy") != self.dnes])
+        self.po_webech([(adr(t), t, self._stranka) for t in sorted(T, key=lambda t: self.s["stranky"].get(t["id"], {}).get("kdy") or "") if re.search(r"vhodne-uverejneni\.cz/|contract_display_\d+", adr(t)) and (self.s["stranky"].get(t["id"], {}).get("kdy") != self.dnes or "contract_display" in adr(t) and "dok" not in self.s["stranky"][t["id"]])])
         for t in T:
             o = self.s["stranky"].get(t["id"], {})
-            self.s["aktivni"][t["id"]] = poloha.urci(t, {k: v for k, v in o.items() if k not in ("kdy", "puv")}, self.ares)
+            self.s["aktivni"][t["id"]] = poloha.urci(t, {k: v for k, v in o.items() if k not in ("kdy", "puv", "dok")}, self.ares)
             if "lhuta" in o:
                 self.s["aktivni"][t["id"]]["puv"] = o.get("puv", "")
         zive = {t["id"] for t in T}
@@ -453,7 +455,77 @@ class Beh:
 
     def _stranka(self, u, t):
         if b := self.sit.get(u):
-            self.s["stranky"][t["id"]] = dict(kdy=self.dnes, puv=(t.get("deadline") or "")[:10], **zdroje.cti_stranku(b.decode("utf-8", "replace"), t["title"])); self.pocty["stranky"] += 1
+            self.s["stranky"][t["id"]] = dict(kdy=self.dnes, puv=(t.get("deadline") or "")[:10], **zdroje.cti_stranku(h := b.decode("utf-8", "replace"), t["title"]), dok=hodnoty.vyber_dokumenty(hodnoty.odkazy(h, u))); self.pocty["stranky"] += 1
+
+    # ── 5b. předpokládané hodnoty, které původní data nemají ──
+    def hodnoty(self):
+        T = {t["id"]: t for t in self.d["tenders"] if not t.get("expired") and not t.get("value") and not self.s["stranky"].get(t["id"], {}).get("value")}
+        H = self.s["hodnoty"] = {i: o for i, o in self.s["hodnoty"].items() if i in T}
+        if not T:
+            return
+        M = hodnoty.mesice(self.dnes)
+        for m in M:
+            if m not in self.registr_vz and (b := self.sit.get(hodnoty.VYPIS.format(m))) and (z := hodnoty.cti_registr(b)):
+                self.registr_vz[m] = z
+        for m in set(self.registr_vz) - set(M):
+            del self.registr_vz[m]
+        registr_vz, ted = [x for m in M for x in self.registr_vz.get(m, [])], self._ted(sorted({i for t in T.values() if (i := parovani.ico8(t.get("authority_ico")))}))
+        for i, t in T.items():
+            a = [hodnoty.najdi(t, registr_vz), hodnoty.najdi(t, ted, "ted")]
+            if n := next((x for x in a if x and x.get("v")), None):
+                H[i] = dict(h=n)
+            elif any(a) and not H.get(i, {}).get("h", {}).get("v"):
+                H.setdefault(i, {})["ne"] = 1
+        zbyva, prace, profily = {i: t for i, t in T.items() if not H.setdefault(i, {}).get("h", {}).get("v")}, [], collections.defaultdict(list)
+        for i, t in zbyva.items():
+            u, o = t.get("url") or "", H[i]
+            if "nen.nipez.cz/" in u and "/detail-zakazky/" in u and o.get("kdy") != self.dnes:
+                prace.append((u, i, self._hodnota_nen))
+            elif web(u) in PROFILY_DOKUMENTU and "dok" not in o and (p := parovani.profil_z(u) or web(u) == "vhodne-uverejneni.cz" and f"https://www.vhodne-uverejneni.cz/profil/{parovani.ico8(t.get('authority_ico'))}"):
+                profily[p].append(t)
+        self.po_webech([*prace, *((p, z, self._dokumenty_z_profilu) for p, z in profily.items())])
+        self.po_webech([(d, (i, t["kind"]), self._hodnota_dok) for i, t in zbyva.items() for d in [*(self.s["stranky"].get(i, {}).get("dok") or []), *(H[i].get("dok") or [])] if d not in H[i].get("cteno", [])])
+        self.pocty["hodnoty"] = sum(1 for o in H.values() if o.get("h"))
+
+    def _ted(self, ica):
+        """Oznámení všech zadavatelů najednou; výpadek TED nic nemění, dřív nalezené hodnoty zůstávají."""
+        out = []
+        try:
+            for strana in range(1, 9) if self.ted and ica else ():
+                d = self.ted(hodnoty.dotaz_ted(ica, self.dnes, strana)); out += hodnoty.cti_ted(d)
+                if len(d.get("notices") or []) < 250:
+                    break
+                time.sleep(1.5)
+        except (OSError, ValueError) as e:
+            print("TED neodpověděl:", type(e).__name__, file=sys.stderr)
+        return out
+
+    def _hodnota_nen(self, u, i):
+        if b := self.sit.get(u):
+            self.s["hodnoty"][i]["kdy"] = self.dnes
+            if v := hodnoty.z_nen(b.decode("utf-8", "replace")):
+                self.s["hodnoty"][i]["h"] = dict(v=v, z="nen")
+
+    def _dokumenty_z_profilu(self, p, zak):
+        od = min(t.get("published") or self.dnes for t in zak)[:10]
+        d = lambda x: "".join(reversed(x.split("-")))
+        if (b := self.sit.get(f"{p}/XMLdataVZ?od={d((dt.date.fromisoformat(od) - dt.timedelta(days=10)).isoformat())}&do={d(self.dnes)}")) is None or (Z := zdroje.cti_profil(b)) is None:
+            return
+        for t in zak:
+            D = [x for z in Z if zdroje.norm(z["nazev"]) == zdroje.norm(t["title"]) for x in z["dok"]]
+            D = [(f"{typ} {n}", u) for typ, n, u in sorted(D, key=lambda x: "výzva" not in x[0].lower())]
+            self.s["hodnoty"][t["id"]]["dok"] = hodnoty.vyber_dokumenty(D, 4)
+
+    def _hodnota_dok(self, u, x):
+        i, druh = x
+        o, (kon, b) = self.s["hodnoty"][i], stahni_soubor(self.sit, u)
+        if not b and not self.sit.neni(u):
+            return
+        o.setdefault("cteno", []).append(u)
+        h = hodnoty.z_dokumentu(" ".join(zdroje.strany(b) or [])) if b else None
+        if not h or o.get("h", {}).get("v") or "min" in h and (druh != "VZ" or o.get("h")):      # zákonný strop jistoty se zakázek malého rozsahu netýká
+            return
+        o["h"] = {**h, "u": kon}
 
     # ── 6. stejnojmenné obce v konkurenci ──
     def okruh(self):
@@ -485,7 +557,7 @@ class Beh:
                 x["res"] = v
             if x:
                 Z[i] = x
-        return dict(meta=dict(kdy=self.dnes), zakazky=Z, aktivni=self.s["aktivni"], mimo=self.mimo, ucasti=self.pridane)
+        return dict(meta=dict(kdy=self.dnes), zakazky=Z, aktivni={i: {**a, **({"h": h["h"]} if (h := self.s["hodnoty"].get(i, {})).get("h") else {"hn": 1} if h.get("ne") else {})} for i, a in self.s["aktivni"].items()}, mimo=self.mimo, ucasti=self.pridane)
 
 
 NEZAJIMA = re.compile(r"harmonogram|pojist|plna moc|\bgdpr\b|obchodni podminky|vykres|bankovni zaruka|\bvop\b")
@@ -533,8 +605,8 @@ def rozpocty(data, stav, vypisy, polozky):
     return dict(r=list(out.values()), f={r["w"]: f.get(r["w"]) or r["w"] for r in out.values()}, p=list(p.values()))
 
 
-def sber(data, stav, sit, dnes, minut=40, uloz=None, kroky=KROKY, dilek=DILEK, vypisy=None, stahni=None, polozky=None):
-    b = Beh(data, stav, sit, dnes, minut, uloz, dilek, vypisy, stahni, polozky)
+def sber(data, stav, sit, dnes, minut=40, uloz=None, kroky=KROKY, dilek=DILEK, vypisy=None, stahni=None, polozky=None, ted=None, registr_vz=None):
+    b = Beh(data, stav, sit, dnes, minut, uloz, dilek, vypisy, stahni, polozky, ted, registr_vz)
     for k in kroky:
         getattr(b, k)()
         print(dt.datetime.now().strftime("%H:%M"), k, dict(b.pocty), flush=True)
@@ -563,18 +635,18 @@ def main():
 
         # paměť výpisů registru a vytěžené položky: velké soubory, ukládají se jen při změně
         cti = lambda n: json.loads((D / n).read_text(encoding="utf-8")) if (D / n).exists() else {}
-        vypisy, polozky, ulozeno = cti("registr.json"), cti("polozky.json"), {}
+        vypisy, polozky, registr_vz, ulozeno = cti("registr.json"), cti("polozky.json"), cti("registr_vz.json"), {}
 
         def uloz(s, w):
-            for n, x in (("registr.json", vypisy), ("polozky.json", polozky)):
-                znak = (len(x), sum(hash(v["kdy"]) for v in x.values()) if n == "registr.json" else 0)
+            for n, x in (("registr.json", vypisy), ("polozky.json", polozky), ("registr_vz.json", registr_vz)):
+                znak = (",".join(sorted(x)) if n == "registr_vz.json" else len(x), sum(hash(v["kdy"]) for v in x.values()) if n == "registr.json" else 0)
                 if ulozeno.get(n) != znak:
                     zapis(D / n, json.dumps(x, ensure_ascii=False, separators=(",", ":"))); ulozeno[n] = znak
             zapis(D / "stav.json", json.dumps(s, ensure_ascii=False, separators=(",", ":")))
             zapis_js(D / "doplnky.js", "DOPLNKY", w)
             zapis_js(D / "rozpocty.js", "ROZPOCTY", rozpocty(data, s, vypisy, polozky))
         zapis_js(D / "kopie.js", "KOPIE", mala_kopie(data, dnes))
-        uloz(*sber(data, st, sit, dnes, a.minut, uloz, a.kroky.split(","), vypisy=vypisy, stahni=registr.stahni, polozky=polozky))
+        uloz(*sber(data, st, sit, dnes, a.minut, uloz, a.kroky.split(","), vypisy=vypisy, stahni=registr.stahni, polozky=polozky, ted=hodnoty.stahni_ted, registr_vz=registr_vz))
     finally:
         zamek.unlink(missing_ok=True)
 
