@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' file: data:; connect-src https://iswear99.github.io https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>DOMISTAV Tendry</title>
+<link rel="icon" href="data:,">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/web.css">
+</head>
+<body>
+<a class="skok" href="#obsah" data-skok="obsah">Přeskočit na obsah</a>
+<header class="top">
+  <a class="znacka" href="#/zakazky"><img src="logo.png" width="137" height="30" alt="DOMISTAV"><span>TENDRY</span></a>
+  <nav class="nav" aria-label="Hlavní"><a href="#/zakazky">Zakázky</a><a href="#/konkurence">Konkurence</a><a href="#/ucasti">Moje účasti</a><a href="#/ceny">Ceny</a></nav>
+  <div class="hledat"><label for="gq">Hledat</label><input type="search" id="gq" placeholder="Zakázka, firma nebo IČO" autocomplete="off"><div id="vysledky" hidden></div></div>
+  <button class="tl tichy" id="nastaveni">Nastavení</button>
+</header>
+<div id="upozorneni" role="status"></div>
+<main id="obsah" tabindex="-1">
+  <section class="str" id="s-zakazky">
+    <h1 class="sr">Zakázky</h1>
+    <div class="lista"><div class="stavy" id="zst"></div>
+    <div class="filtry">
+      <div class="pole"><label for="zq">Název, zadavatel nebo místo</label><input type="search" id="zq"></div>
+      <div class="pole"><label for="zkm">Vzdálenost</label><select id="zkm"><option value="50">Do 50 km</option><option value="30">Do 30 km</option><option value="15">Do 15 km</option><option value="">Všechny i vzdálenější</option></select></div>
+      <div class="pole"><label for="zlh">Lhůta</label><select id="zlh"><option value="">Jakákoli</option><option value="7">Do 7 dnů</option><option value="14">Do 14 dnů</option><option value="30">Do 30 dnů</option><option value="8-14">8 až 14 dnů</option><option value="15-30">15 až 30 dnů</option><option value="31-">Za víc než 30 dnů</option><option value="bez">Neuvedena</option></select></div>
+      <div class="pole"><label for="zho">Předpokládaná hodnota</label><select id="zho"><option value="">Jakákoli</option><option value="0-20">Do 20 mil. Kč</option><option value="20-100">20–100 mil. Kč</option><option value="100-">Nad 100 mil. Kč</option><option value="zna">Jen uvedená</option></select></div>
+      <details class="dalsi" id="zda"><summary class="tl">Další filtry</summary><div>
+        <div class="pole"><label for="zdr">Druh</label><select id="zdr"><option value="">Všechny</option><option value="VZ">Zákonné zakázky</option><option value="VZMR">Malý rozsah</option></select></div>
+        <div class="pole"><label for="zai">Hodnocení AI</label><select id="zai"><option value="">Nerozhoduje</option><option value="ano">Jen doporučené</option><option value="nejisto">Jen nejisté</option></select></div></div></details>
+      <span class="pocet" id="zpo" role="status"></span>
+    </div></div>
+    <div class="plocha"><div class="box"><div class="razeni"><span>Seřadit podle</span><div class="hlv" data-hl="zakazky"></div></div><div class="sez" id="zse"><p class="prazdno">Načítám zakázky…</p></div></div>
+      <div class="box boxd"><div class="det" id="zde"></div><div class="akce" id="zak"></div></div></div>
+  </section>
+
+  <section class="str" id="s-konkurence" hidden>
+    <h1 class="sr">Konkurence</h1>
+    <div class="vys" id="kvy"></div>
+    <div class="lista"><div class="stavy" id="kst"></div>
+    <div class="filtry">
+      <div class="pole"><label for="kq">Firma, IČO, zakázka nebo zadavatel</label><input type="search" id="kq"></div>
+      <div class="pole"><label for="kkm">Vzdálenost</label><select id="kkm"><option value="50">Do 50 km</option><option value="30">Do 30 km</option><option value="15">Do 15 km</option><option value="">Všechny i bez polohy</option></select></div>
+      <div class="pole"><label for="kce">Cena bez DPH</label><select id="kce"><option value="5-100">5–100 mil. Kč</option><option value="2-20">2–20 mil. Kč</option><option value="20-100">20–100 mil. Kč</option><option value="100-">Nad 100 mil. Kč</option><option value="">Jakákoli</option></select></div>
+      <div class="pole"><label for="kob">Zadáno za</label><select id="kob"><option value="12">Posledních 12 měsíců</option><option value="6">Posledních 6 měsíců</option><option value="3">Poslední 3 měsíce</option><option value="">Celé období</option></select></div>
+      <div class="pole"><label for="kdo">Co je k dispozici</label><select id="kdo"><option value="">Nerozhoduje</option><option value="ceny">Ceny soupeřů</option><option value="rozpocet">Rozpočet vítěze</option></select></div>
+      <span class="pocet" id="kpo" role="status"></span><button class="tl" id="tisk">Vytisknout</button>
+    </div></div>
+    <div class="plocha"><div class="box"><div class="razeni" id="khf"><span>Seřadit podle</span><div class="hlv" data-hl="firmy"></div></div><div class="r hlv" id="khz" data-hl="konkurence" hidden></div><div class="sez" id="kse"></div></div>
+      <div class="box boxd"><div class="det" id="kde"></div></div></div>
+  </section>
+
+  <section class="str" id="s-ucasti" hidden>
+    <h1 class="sr">Moje účasti</h1>
+    <div class="lista"><div class="stavy" id="ust"></div>
+    <div class="filtry">
+      <div class="pole"><label for="uq">Zakázka, zadavatel nebo vítěz</label><input type="search" id="uq"></div>
+      <div class="pole"><label for="uro">Rok</label><select id="uro"><option value="">Všechny</option></select></div>
+      <div class="pole"><label for="udo">Rozpočet vítěze</label><select id="udo"><option value="">Nerozhoduje</option><option value="1">Jen s rozpočtem</option></select></div>
+      <span class="pocet" id="upo" role="status"></span></div></div>
+    <div class="plocha"><div class="box"><div class="r ru hlv" data-hl="ucasti"></div><div class="sez" id="use"></div></div>
+      <div class="box boxd"><div class="det" id="ude"></div></div></div>
+  </section>
+
+  <section class="str" id="s-ceny" hidden>
+    <h1 class="sr">Ceny konkurence</h1>
+    <div class="lista"><div class="stavy" id="cst"></div>
+    <div class="filtry">
+      <div class="pole"><label for="cq">Stavba, firma, kód nebo popis položky</label><input type="search" id="cq"></div>
+      <div class="pole"><label for="cfi">Firma</label><select id="cfi"><option value="">Všechny</option></select></div>
+      <div class="pole"><label for="cna">Rozpočty</label><select id="cna"><option value="">Všechny</option><option value="1">Z řízení, kterých jsme se účastnili</option></select></div>
+      <span class="pocet" id="cpo2" role="status"></span></div></div>
+    <div class="plocha" id="cpl"><div class="box"><div class="r hlv rc" data-hl="ceny"></div><div class="sez" id="cse"></div></div>
+      <div class="box boxd"><div class="det" id="cde"></div></div></div>
+  </section>
+</main>
+<dialog class="okno" id="okno" aria-labelledby="oknoh"></dialog>
+<div id="hlaska" role="status" hidden></div>
+<noscript>Web potřebuje zapnutý JavaScript.</noscript>
+<script src="data/doplnky.js"></script>
+<script src="js/format.js"></script>
+<script src="js/prevod.js"></script>
+<script src="js/stav.js"></script>
+<script src="js/vypocty.js"></script>
+<script src="js/ceny.js"></script>
+<script src="js/zdroj.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/stranky/zakazky.js"></script>
+<script src="js/stranky/konkurence.js"></script>
+<script src="js/stranky/ucasti.js"></script>
+<script src="js/stranky/ceny.js"></script>
+<script src="js/stranky/nastaveni.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
