@@ -13,7 +13,7 @@ Rozhodnutí o zakázkách (zvažujeme, podáno, skryto) a naše ceny zůstávaj�
 - **Zakázky** (úvodní stránka): aktivní zakázky s lhůtou, místem, hodnotou a prohlídkou, od nejdelší lhůty; třídění na zvažujeme, podáno, skryto.
 - **Konkurence**: jak si vedeme; naši soupeři a vítězové v okolí po firmách, u každé průměrný rozdíl ceny a posledních 5 zakázek; seznam zadaných zakázek s nabídkami, smlouvami a rozpočty.
 - **Moje účasti**: řízení s naší nabídkou, výsledek, odstup od vítěze, rozpočet vítěze.
-- **Ceny konkurence**: položky oceněných rozpočtů ze smluv v registru smluv, srovnání jednotkových cen mezi firmami a s námi, export do Excelu.
+- **Ceny konkurence**: položky oceněných rozpočtů ze smluv v registru smluv, srovnání jednotkových cen mezi firmami a s námi, u kódů ÚRS i s cenou ÚRS 2026/II a indexem, export do Excelu.
 
 ## Odkud jsou údaje
 

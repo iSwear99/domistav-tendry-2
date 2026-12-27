@@ -22,7 +22,7 @@ Dial: ENERGY 2 / RHYTHM 2 / MOTION 1
 - Jeden nadpis první úrovně na stránku. Web začíná stránkou Zakázky, samostatný přehled nemá.
 - U každého průměru stojí, z kolika zakázek je. Cena, kterou neznáme, se napíše („její cenu neznáme“), nikdy se nevynechá mlčky.
 - V náhledu zakázky jsou první lhůta, hodnota, místo a prohlídka.
-- Ceny konkurence: rozpočty, položky a firmy; každé číslo s odkazem na dokument, ze kterého je vyčtené.
+- Ceny konkurence: rozpočty, položky, položky ÚRS a firmy; index proti ÚRS je desetinné číslo (0,86), procenta jen pod ním v detailu; každé číslo s odkazem na dokument, ze kterého je vyčtené.
 - Hodnocení AI není hlavní údaj: v náhledu sbalené úplně dole, filtr v Dalších filtrech, vyřazené zakázky v záložce vpravo stranou. V řádcích seznamu se neukazuje.
 - Údaj, který zdroj nemá, se přizná slovem „neuvedena“. Odvozené místo říká, z čeho je odvozené.
 - Každé pole má viditelný popisek, každý prvek jde ovládat klávesnicí a má viditelný obrys.

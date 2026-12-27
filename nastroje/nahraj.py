@@ -11,7 +11,7 @@ KOREN = Path(__file__).resolve().parent.parent
 REPO = "https://github.com/iSwear99/domistav-tendry-2.git"
 AUTOR = ["-c", "user.name=iSwear99", "-c", "user.email=iSwear99@users.noreply.github.com"]
 WEB = ["index.html", "logo.png", "css", "js"]
-DATA = ["data/doplnky.js", "data/kopie.js", "data/rozpocty.js"]
+DATA = ["data/doplnky.js", "data/kopie.js", "data/rozpocty.js", "data/urs.js"]
 KOD = [*WEB, "sber", "testy", "nastroje", "package.json", "README.md", "DESIGN.md", "Doplnit data.cmd", ".gitignore"]
 
 

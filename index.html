@@ -71,7 +71,8 @@
     <div class="filtry">
       <div class="pole"><label for="cq">Stavba, firma, kód nebo popis položky</label><input type="search" id="cq"></div>
       <div class="pole"><label for="cfi">Firma</label><select id="cfi"><option value="">Všechny</option></select></div>
-      <div class="pole"><label for="cna">Rozpočty</label><select id="cna"><option value="">Všechny</option><option value="1">Z řízení, kterých jsme se účastnili</option></select></div>
+      <div class="pole" id="crap" hidden><label for="cra">Řadit</label><select id="cra"><option value="vyskyt">Nejčastější</option><option value="levne">Nejlevnější proti ÚRS</option><option value="drahe">Nejdražší proti ÚRS</option><option value="kod">Podle kódu</option></select></div>
+      <div class="pole" id="cnap"><label for="cna">Rozpočty</label><select id="cna"><option value="">Všechny</option><option value="1">Z řízení, kterých jsme se účastnili</option></select></div>
       <span class="pocet" id="cpo2" role="status"></span></div></div>
     <div class="plocha" id="cpl"><div class="box"><div class="r hlv rc" data-hl="ceny"></div><div class="sez" id="cse"></div></div>
       <div class="box boxd"><div class="det" id="cde"></div></div></div>
@@ -86,6 +87,7 @@
 <script src="js/stav.js"></script>
 <script src="js/vypocty.js"></script>
 <script src="js/ceny.js"></script>
+<script src="js/urs.js"></script>
 <script src="js/zdroj.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/stranky/zakazky.js"></script>

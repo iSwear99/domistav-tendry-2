@@ -4,13 +4,14 @@ Seznam zakázek čte z veřejných dat původní aplikace, nic do ní nezapisuje
   data/doplnky.js   doplněné údaje pro web
   data/kopie.js     poslední stažená data, aby web fungoval i bez původní aplikace
   data/rozpocty.js  položky oceněných rozpočtů, které zadavatelé zveřejnili v registru smluv
+  data/urs.js       ceny ÚRS k položkám těchto rozpočtů (z místní databáze, viz urs.py)
   data/stav.json, registr.json, polozky.json    paměť sběrače, ať se nic nestahuje dvakrát (na web se nenahrává)
 Spuštění: python -X utf8 sber/spust.py [--minut 40]
 """
 import argparse, collections, datetime as dt, json, os, re, sys, threading, time, traceback, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import hodnoty, parovani, poloha, registr, ucasti, zdroje
+import hodnoty, parovani, poloha, registr, ucasti, urs, zdroje
 from sit import TEMPO, Sit, web
 
 KOREN = Path(__file__).resolve().parent.parent
@@ -647,6 +648,10 @@ def main():
             zapis_js(D / "rozpocty.js", "ROZPOCTY", rozpocty(data, s, vypisy, polozky))
         zapis_js(D / "kopie.js", "KOPIE", mala_kopie(data, dnes))
         uloz(*sber(data, st, sit, dnes, a.minut, uloz, a.kroky.split(","), vypisy=vypisy, stahni=registr.stahni, polozky=polozky, ted=hodnoty.stahni_ted, registr_vz=registr_vz))
+        try:
+            print(dt.datetime.now().strftime("%H:%M"), "kódů ÚRS", urs.obnov(D), flush=True)
+        except Exception:      # ceny ÚRS jsou doplněk, bez nich se zveřejní dosavadní
+            print("chyba ÚRS", traceback.format_exc(limit=-2), file=sys.stderr)
     finally:
         zamek.unlink(missing_ok=True)
 
